@@ -152,6 +152,7 @@ async function initDb() {
       pending_bid_amount ${numType},
       bid_increment ${numType} NOT NULL DEFAULT 25,
       admin_pin TEXT NOT NULL DEFAULT '8689',
+      spectator_pin TEXT NOT NULL DEFAULT '5555',
       updated_at TEXT NOT NULL
     );
 
@@ -165,8 +166,14 @@ async function initDb() {
     );
   `);
 
-  if (!USE_PG) {
+  if (USE_PG) {
+    await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS spectator_pin TEXT NOT NULL DEFAULT '5555'");
+  } else {
     // Safe migrations for existing local SQLite files
+    const stateCols = (await db.all('PRAGMA table_info(auction_state)')).map((c) => c.name);
+    if (!stateCols.includes('spectator_pin')) {
+      await db.exec("ALTER TABLE auction_state ADD COLUMN spectator_pin TEXT NOT NULL DEFAULT '5555'");
+    }
     const teamCols = (await db.all('PRAGMA table_info(teams)')).map((c) => c.name);
     if (!teamCols.includes('initial_remaining_purse')) {
       await db.exec('ALTER TABLE teams ADD COLUMN initial_remaining_purse REAL');
@@ -189,8 +196,8 @@ async function initDb() {
   const existingState = await db.get('SELECT id FROM auction_state WHERE id = 1');
   if (!existingState) {
     await db.run(
-      `INSERT INTO auction_state (id, status, bid_increment, admin_pin, updated_at)
-       VALUES (1, 'setup', 25, '8689', ?)`,
+      `INSERT INTO auction_state (id, status, bid_increment, admin_pin, spectator_pin, updated_at)
+       VALUES (1, 'setup', 25, '8689', '5555', ?)`,
       [new Date().toISOString()]
     );
   } else {

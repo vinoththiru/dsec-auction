@@ -3,6 +3,15 @@ import { Shield, Users, Eye, Lock } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
+function getClientId() {
+  let cid = sessionStorage.getItem('dsec_client_id');
+  if (!cid) {
+    cid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
+    sessionStorage.setItem('dsec_client_id', cid);
+  }
+  return cid;
+}
+
 export default function RoleLoginModal({ teams, onLogin }) {
   const [selectedRole, setSelectedRole] = useState('auctioneer');
   const [selectedTeamId, setSelectedTeamId] = useState(teams[0]?.id || '');
@@ -15,18 +24,25 @@ export default function RoleLoginModal({ teams, onLogin }) {
     setError('');
     setLoading(true);
     try {
+      const clientId = getClientId();
       const res = await fetch('/api/auth/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: selectedRole,
           teamId: selectedRole === 'team' ? selectedTeamId || teams[0]?.id : undefined,
-          pin: selectedRole === 'spectator' ? undefined : pin,
+          pin,
+          clientId,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Authentication failed');
-      onLogin({ role: data.role, teamId: data.teamId || null });
+      onLogin({
+        role: data.role,
+        teamId: data.teamId || null,
+        memberSlot: data.memberSlot || null,
+        clientId,
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -138,25 +154,27 @@ export default function RoleLoginModal({ teams, onLogin }) {
             </div>
           )}
 
-          {selectedRole !== 'spectator' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                {selectedRole === 'auctioneer' ? 'Admin PIN' : 'Team Access PIN'}
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder="Enter PIN"
-                  autoComplete="new-password"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400"
-                  required
-                />
-              </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+              {selectedRole === 'auctioneer'
+                ? 'Admin PIN'
+                : selectedRole === 'team'
+                ? 'Team Access PIN'
+                : 'Spectator PIN'}
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="Enter PIN"
+                autoComplete="new-password"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400"
+                required
+              />
             </div>
-          )}
+          </div>
 
           {error && (
             <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-medium">

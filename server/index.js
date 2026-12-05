@@ -15,6 +15,20 @@ const crypto = require('node:crypto');
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 const voicePeers = new Map(); // peerId -> { ws, info }
+const teamSessions = new Map(); // teamId -> Map<clientId, { slot, ws, disconnectedAt }>
+const chatHistory = []; // latest 100 messages
+
+function pruneTeamSessions(teamId) {
+  const map = teamSessions.get(teamId);
+  if (!map) return new Map();
+  const now = Date.now();
+  for (const [cid, entry] of map.entries()) {
+    if (entry.disconnectedAt && now - entry.disconnectedAt > 12000) {
+      map.delete(cid);
+    }
+  }
+  return map;
+}
 
 function broadcast(event, payload, snapshot) {
   const message = JSON.stringify({ event, payload, snapshot });
@@ -42,7 +56,13 @@ wss.on('connection', async (ws) => {
   try {
     const snapshot = await engine.getFullSnapshot();
     const peers = Array.from(voicePeers.values()).map((p) => p.info);
-    ws.send(JSON.stringify({ event: 'SNAPSHOT', payload: { peerId, peers }, snapshot }));
+    ws.send(
+      JSON.stringify({
+        event: 'SNAPSHOT',
+        payload: { peerId, peers, chatMessages: chatHistory },
+        snapshot,
+      })
+    );
   } catch (err) {
     console.error('WS snapshot error:', err);
   }
@@ -50,7 +70,37 @@ wss.on('connection', async (ws) => {
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(String(raw));
-      if (msg.type === 'VOICE_JOIN') {
+      if (msg.type === 'SESSION_REGISTER' && msg.clientId && msg.teamId) {
+        ws.clientId = msg.clientId;
+        ws.teamId = msg.teamId;
+        const map = pruneTeamSessions(msg.teamId);
+        const existing = map.get(msg.clientId);
+        if (existing) {
+          existing.ws = ws;
+          existing.disconnectedAt = null;
+        } else {
+          const usedSlots = new Set(Array.from(map.values()).map((v) => v.slot));
+          const freeSlot = !usedSlots.has(1) ? 1 : !usedSlots.has(2) ? 2 : null;
+          if (freeSlot) {
+            map.set(msg.clientId, { slot: freeSlot, ws, disconnectedAt: null });
+            teamSessions.set(msg.teamId, map);
+          }
+        }
+      } else if (msg.type === 'CHAT_SEND') {
+        const text = String(msg.text || '').trim().slice(0, 300);
+        if (!text) return;
+        const chatMsg = {
+          id: crypto.randomUUID(),
+          text,
+          senderLabel: String(msg.senderLabel || 'Participant').slice(0, 40),
+          senderRole: msg.senderRole || 'spectator',
+          senderColor: msg.senderColor || '#64748b',
+          createdAt: new Date().toISOString(),
+        };
+        chatHistory.push(chatMsg);
+        if (chatHistory.length > 100) chatHistory.shift();
+        broadcast('CHAT_MESSAGE', chatMsg);
+      } else if (msg.type === 'VOICE_JOIN') {
         const canSpeak = msg.role === 'auctioneer' || msg.role === 'team';
         voicePeers.set(peerId, {
           ws,
@@ -96,6 +146,14 @@ wss.on('connection', async (ws) => {
     if (voicePeers.delete(peerId)) {
       broadcastVoicePeers();
     }
+    if (ws.teamId && ws.clientId) {
+      const map = teamSessions.get(ws.teamId);
+      const entry = map?.get(ws.clientId);
+      if (entry && entry.ws === ws) {
+        entry.ws = null;
+        entry.disconnectedAt = Date.now();
+      }
+    }
   });
 });
 
@@ -123,7 +181,7 @@ app.get('/api/state', async (_req, res) => {
 
 app.post('/api/auth/verify', async (req, res) => {
   try {
-    const { role, teamId, pin } = req.body || {};
+    const { role, teamId, pin, clientId } = req.body || {};
     const snapshot = await engine.getFullSnapshot();
     if (role === 'auctioneer') {
       if (String(pin) === String(snapshot.state.admin_pin)) {
@@ -134,18 +192,44 @@ app.post('/api/auth/verify', async (req, res) => {
     if (role === 'team') {
       const team = snapshot.teams.find((t) => t.id === teamId);
       if (!team) return res.status(404).json({ error: 'Team not found' });
-      if (String(pin) === String(team.access_pin)) {
-        return res.json({ ok: true, role: 'team', teamId: team.id });
+      if (String(pin) !== String(team.access_pin)) {
+        return res.status(401).json({ error: 'Invalid Team PIN' });
       }
-      return res.status(401).json({ error: 'Invalid Team PIN' });
+      const cid = String(clientId || crypto.randomUUID());
+      const map = pruneTeamSessions(team.id);
+      let slot = map.get(cid)?.slot;
+      if (!slot) {
+        const used = new Set(Array.from(map.values()).map((v) => v.slot));
+        if (!used.has(1)) slot = 1;
+        else if (!used.has(2)) slot = 2;
+        else {
+          return res.status(403).json({
+            error: `Maximum 2 members already joined for ${team.name}.`,
+          });
+        }
+        map.set(cid, { slot, ws: null, disconnectedAt: null });
+        teamSessions.set(team.id, map);
+      }
+      return res.json({ ok: true, role: 'team', teamId: team.id, memberSlot: slot });
     }
     if (role === 'spectator') {
-      return res.json({ ok: true, role: 'spectator' });
+      if (String(pin) === String(snapshot.state.spectator_pin || '5555')) {
+        return res.json({ ok: true, role: 'spectator' });
+      }
+      return res.status(401).json({ error: 'Invalid Spectator PIN' });
     }
     return res.status(400).json({ error: 'Invalid role' });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Auth error' });
   }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const { teamId, clientId } = req.body || {};
+  if (teamId && clientId) {
+    teamSessions.get(teamId)?.delete(clientId);
+  }
+  res.json({ ok: true });
 });
 
 app.post('/api/setup/import', async (req, res) => {

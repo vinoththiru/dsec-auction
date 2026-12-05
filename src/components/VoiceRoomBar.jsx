@@ -241,6 +241,7 @@ export default function VoiceRoomBar({
 
     setJoined(true);
     setMuted(!canSpeak);
+    const slotSuffix = session.memberSlot ? ` ${session.memberSlot}` : '';
     sendWs({
       type: 'VOICE_JOIN',
       role: session.role,
@@ -249,9 +250,9 @@ export default function VoiceRoomBar({
         session.role === 'auctioneer'
           ? 'Auctioneer'
           : myTeam
-          ? myTeam.short_code
+          ? `${myTeam.name}${slotSuffix}`
           : 'Spectator',
-      shortCode: myTeam?.short_code || (session.role === 'auctioneer' ? 'AUC' : 'SPEC'),
+      shortCode: myTeam ? `${myTeam.short_code}${slotSuffix}` : (session.role === 'auctioneer' ? 'AUC' : 'SPEC'),
       color: myTeam?.primary_color || (session.role === 'auctioneer' ? '#d97706' : '#475569'),
       muted: !canSpeak,
     });

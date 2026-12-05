@@ -6,6 +6,7 @@ import LiveAuctionArena from './components/LiveAuctionArena';
 import AuctionSummary from './components/AuctionSummary';
 import SoldHammerOverlay from './components/SoldHammerOverlay';
 import VoiceRoomBar from './components/VoiceRoomBar';
+import LiveChatDrawer from './components/LiveChatDrawer';
 import { soundFx } from './utils/soundFx';
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [myPeerId, setMyPeerId] = useState(null);
   const [voicePeers, setVoicePeers] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
   const wsRef = useRef(null);
   const voiceSignalRef = useRef(null);
   const [session, setSession] = useState(() => {
@@ -34,6 +36,13 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (session?.role === 'team' && session?.teamId && session?.clientId) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId: session.teamId, clientId: session.clientId }),
+      }).catch(() => {});
+    }
     setSession(null);
     sessionStorage.removeItem('dsec_auction_session');
   };
@@ -58,6 +67,9 @@ export default function App() {
         if (event === 'SNAPSHOT') {
           if (payload?.peerId) setMyPeerId(payload.peerId);
           if (payload?.peers) setVoicePeers(payload.peers);
+          if (payload?.chatMessages) setChatMessages(payload.chatMessages);
+        } else if (event === 'CHAT_MESSAGE') {
+          if (payload) setChatMessages((prev) => [...prev.slice(-99), payload]);
         } else if (event === 'VOICE_PEERS') {
           setVoicePeers(payload?.peers || []);
         } else if (event === 'VOICE_SIGNAL') {
@@ -106,6 +118,24 @@ export default function App() {
     }
   }, [connected]);
 
+  useEffect(() => {
+    if (connected && wsRef.current?.readyState === 1 && session?.role === 'team' && session?.teamId && session?.clientId) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'SESSION_REGISTER',
+          teamId: session.teamId,
+          clientId: session.clientId,
+        })
+      );
+    }
+  }, [connected, session]);
+
+  const handleSendChat = useCallback((msg) => {
+    if (wsRef.current?.readyState === 1) {
+      wsRef.current.send(JSON.stringify({ type: 'CHAT_SEND', ...msg }));
+    }
+  }, []);
+
   if (!snapshot) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-slate-300 text-sm gap-4">
@@ -124,6 +154,13 @@ export default function App() {
 
   const { state } = snapshot;
   const isAuctioneer = session.role === 'auctioneer';
+  const myTeam = session.role === 'team' ? snapshot.teams.find((t) => t.id === session.teamId) : null;
+  const roleDisplayLabel = isAuctioneer
+    ? 'Auctioneer'
+    : myTeam
+    ? `${myTeam.name}${session.memberSlot ? ` ${session.memberSlot}` : ''}`
+    : 'Spectator';
+  const roleColor = myTeam?.primary_color || (isAuctioneer ? '#d97706' : '#475569');
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -146,11 +183,7 @@ export default function App() {
               DSEC <span className="text-amber-400">AUCTION</span>
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-white/10 text-slate-300">
-              {session.role === 'auctioneer'
-                ? 'Auctioneer'
-                : session.role === 'team'
-                ? snapshot.teams.find((t) => t.id === session.teamId)?.short_code || 'Team'
-                : 'Spectator'}
+              {roleDisplayLabel}
             </span>
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
@@ -247,6 +280,13 @@ export default function App() {
           <LiveAuctionArena snapshot={snapshot} session={session} onAction={performAction} />
         )}
       </main>
+      <LiveChatDrawer
+        messages={chatMessages}
+        onSend={handleSendChat}
+        senderLabel={roleDisplayLabel}
+        senderRole={session.role}
+        senderColor={roleColor}
+      />
     </div>
   );
 }
