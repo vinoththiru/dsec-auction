@@ -52,6 +52,7 @@ export default function AudioSettingsModal({ teams, onClose, onSettingsChange })
 
   const eventRows = [
     { key: 'START', label: 'Auction Start / Team Join', preview: () => soundFx.playStartAuction() },
+    { key: 'DRAW', label: 'Player Drawn (Enter for Bid)', preview: () => soundFx.playDraw() },
     { key: 'SOLD', label: 'Player Sold', preview: () => soundFx.playSold() },
     { key: 'UNSOLD_SOLD', label: 'Unsold-List Player Sold', preview: () => soundFx.playUnsoldSold() },
     { key: 'UNSOLD', label: 'Player Unsold', preview: () => soundFx.playUnsold() },

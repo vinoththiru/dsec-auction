@@ -12,6 +12,7 @@ export const DEFAULT_TEAM_BID_AUDIO = {
 
 export const DEFAULT_EVENT_AUDIO = {
   START: '/audio/auction-start.mp3',
+  DRAW: '/audio/player-draw.mp3',
   SOLD: '/audio/player-sold.mp3',
   UNSOLD_SOLD: '/audio/unsold-sold.mp3',
   UNSOLD_1: '/audio/player-unsold.mp3',
@@ -228,11 +229,16 @@ class SoundFX {
     }
   }
 
-  playDraw() {
-    if (this.settings.muteAll || this.settings.muteSystem) return;
+  _playSynthDraw() {
     this._tone(392, 0.12, 'sine', 0.1, 0);
     this._tone(493.88, 0.12, 'sine', 0.11, 0.06);
     this._tone(587.33, 0.22, 'triangle', 0.12, 0.12);
+  }
+
+  playDraw() {
+    if (this.settings.muteAll || this.settings.muteSystem) return;
+    const src = this.settings.customOverrides?.DRAW || DEFAULT_EVENT_AUDIO.DRAW;
+    this._playClip(src, null, () => this._playSynthDraw());
   }
 
   playSold() {
