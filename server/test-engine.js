@@ -54,8 +54,8 @@ const engine = require('./auctionEngine');
   // Chennai Chargers submits bid at expectedAmount=100 -> updates live rate
   const bidRes = await engine.submitTeamBid(cc.id, 100);
   assert.equal(bidRes.event, 'BID_CONFIRMED');
-  assert.equal(bidRes.snapshot.state.highest_bidder_team_id, cc.id);
-  assert.equal(bidRes.snapshot.state.current_bid, 100);
+  assert.equal(bidRes.payload.state.highest_bidder_team_id, cc.id);
+  assert.equal(bidRes.payload.state.current_bid, 100);
 
   // Undo that bid -> restores current_bid to null, then re-bid 100
   const undoneBid = await engine.undoLastAction();

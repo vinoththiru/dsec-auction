@@ -582,6 +582,7 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
       [uid(), player.id, team.id, 'BID', finalAmount, nowIso()]
     );
 
+    const updatedState = await tx.get('SELECT * FROM auction_state WHERE id = 1');
     return {
       event: 'BID_CONFIRMED',
       payload: {
@@ -589,8 +590,9 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
         teamId: team.id,
         teamShortCode: team.short_code,
         amount: finalAmount,
+        state: updatedState,
       },
-      snapshot: await getFullSnapshot(tx),
+      snapshot: null,
     };
   });
 }
@@ -601,10 +603,11 @@ async function clearPendingBid() {
       'UPDATE auction_state SET pending_bid_team_id = NULL, pending_bid_amount = NULL, updated_at = ? WHERE id = 1',
       [nowIso()]
     );
+    const updatedState = await tx.get('SELECT * FROM auction_state WHERE id = 1');
     return {
       event: 'PENDING_BID_CLEARED',
-      payload: {},
-      snapshot: await getFullSnapshot(tx),
+      payload: { state: updatedState },
+      snapshot: null,
     };
   });
 }

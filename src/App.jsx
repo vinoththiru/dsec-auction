@@ -68,7 +68,11 @@ export default function App() {
     ws.onmessage = (msg) => {
       try {
         const { event, payload, snapshot: nextSnap } = JSON.parse(msg.data);
-        if (nextSnap) setSnapshot(nextSnap);
+        if (nextSnap) {
+          setSnapshot(nextSnap);
+        } else if (payload?.state) {
+          setSnapshot((prev) => (prev ? { ...prev, state: payload.state } : prev));
+        }
 
         if (event === 'SNAPSHOT') {
           if (payload?.peerId) setMyPeerId(payload.peerId);
@@ -127,8 +131,12 @@ export default function App() {
       if (!res.ok) {
         throw new Error(data.error || 'Action failed');
       }
-      if (!connected && data.snapshot) {
-        setSnapshot(data.snapshot);
+      if (!connected) {
+        if (data.snapshot) {
+          setSnapshot(data.snapshot);
+        } else if (data.payload?.state) {
+          setSnapshot((prev) => (prev ? { ...prev, state: data.payload.state } : prev));
+        }
       }
       return data;
     } finally {
