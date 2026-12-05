@@ -295,6 +295,11 @@ app.post('/api/auction/draw', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.drawNextPlayer());
 });
 
+app.post('/api/auction/draw-player', requireRole('auctioneer'), (req, res) => {
+  const { playerId } = req.body || {};
+  handleAction(res, () => engine.drawSpecificPlayer(playerId));
+});
+
 app.post('/api/auction/advance-set', requireRole('auctioneer'), (req, res) => {
   const skip = Boolean(req.body && req.body.skip);
   handleAction(res, () => engine.advanceSet({ skip }));

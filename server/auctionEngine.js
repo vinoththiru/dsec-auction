@@ -342,6 +342,61 @@ async function drawNextPlayer() {
   });
 }
 
+async function drawSpecificPlayer(playerId) {
+  return withTx(async (tx) => {
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live') {
+      throw new Error('Auction is not live.');
+    }
+    if (state.current_player_id) {
+      throw new Error('Finalize the current player (SOLD or UNSOLD) before selecting another player.');
+    }
+
+    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ?', [playerId]);
+    if (!player) {
+      throw new Error('Player not found.');
+    }
+    if (player.status !== 'available') {
+      throw new Error(`${player.name} is not available (status: ${player.status}).`);
+    }
+
+    const targetSet = await tx.get('SELECT * FROM sets WHERE id = ?', [player.set_id]);
+    if (!targetSet || targetSet.name === 'Retained') {
+      throw new Error('Cannot auction a retained player.');
+    }
+
+    if (state.current_set_id && state.current_set_id !== targetSet.id) {
+      const curRemRow = await tx.get(
+        "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+        [state.current_set_id]
+      );
+      const curStatus = Number(curRemRow.cnt) === 0 ? 'completed' : 'pending';
+      await tx.run('UPDATE sets SET status = ? WHERE id = ?', [curStatus, state.current_set_id]);
+    }
+
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [targetSet.id]);
+    await tx.run("UPDATE players SET status = 'on_block' WHERE id = ?", [player.id]);
+    await tx.run(
+      `UPDATE auction_state
+       SET current_set_id = ?,
+           current_player_id = ?,
+           current_bid = NULL,
+           highest_bidder_team_id = NULL,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [targetSet.id, player.id, nowIso()]
+    );
+
+    return {
+      event: 'PLAYER_DRAWN',
+      payload: { playerId: player.id },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
 async function getOrCreateUnsoldSet(tx) {
   let unsoldSet = await tx.get("SELECT * FROM sets WHERE name = 'Unsold Players'");
   if (!unsoldSet) {
@@ -894,6 +949,7 @@ module.exports = {
   importSetup,
   startAuction,
   drawNextPlayer,
+  drawSpecificPlayer,
   advanceSet,
   switchToSet,
   submitTeamBid,
