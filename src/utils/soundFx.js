@@ -6,6 +6,7 @@ const TEAM_BID_AUDIO = {
   MI: { src: '/audio/mi-bid.mp3', maxDurationMs: 1500 },
   PBKS: { src: '/audio/pbks-bid.mp3' },
   RCB: [{ src: '/audio/rcb-bid-1.mp3' }, { src: '/audio/rcb-bid-2.mp3' }],
+  RR: { src: '/audio/rr-bid.mp3' },
   SRH: { src: '/audio/srh-bid.mp3' },
 };
 
