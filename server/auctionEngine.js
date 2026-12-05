@@ -584,7 +584,12 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
 
     return {
       event: 'BID_CONFIRMED',
-      payload: { playerId: player.id, teamId: team.id, amount: finalAmount },
+      payload: {
+        playerId: player.id,
+        teamId: team.id,
+        teamShortCode: team.short_code,
+        amount: finalAmount,
+      },
       snapshot: await getFullSnapshot(tx),
     };
   });

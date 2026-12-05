@@ -33,7 +33,21 @@ class SoundFX {
     osc.stop(now + duration + 0.02);
   }
 
-  playBid() {
+  playBid(teamShortCode) {
+    if (String(teamShortCode || '').toUpperCase() === 'DC') {
+      if (this.muted || typeof window === 'undefined') return;
+      try {
+        const audio = new Audio('/audio/dc-bid.mp3');
+        audio.volume = 0.95;
+        audio.play().catch(() => {
+          this._tone(587.33, 0.09, 'triangle', 0.16, 0);
+          this._tone(880, 0.14, 'sine', 0.14, 0.05);
+        });
+        return;
+      } catch {
+        // fallback below
+      }
+    }
     this._tone(587.33, 0.09, 'triangle', 0.16, 0);
     this._tone(880, 0.14, 'sine', 0.14, 0.05);
   }

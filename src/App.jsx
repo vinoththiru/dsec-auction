@@ -92,7 +92,7 @@ export default function App() {
           if (event === 'PLAYER_DRAWN') soundFx.playDraw();
           if (event === 'SET_ADVANCED') soundFx.playSetAdvance();
         } else if (event === 'BID_CONFIRMED' || event === 'BID_PENDING') {
-          soundFx.playBid();
+          soundFx.playBid(payload?.teamShortCode);
         } else if (event === 'AUCTION_STARTED') {
           soundFx.playStartAuction();
         }
