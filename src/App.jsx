@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX } from 'lucide-react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings } from 'lucide-react';
 import RoleLoginModal from './components/RoleLoginModal';
 import PreAuctionSetup from './components/PreAuctionSetup';
 import LiveAuctionArena from './components/LiveAuctionArena';
@@ -7,6 +7,7 @@ import AuctionSummary from './components/AuctionSummary';
 import SoldHammerOverlay from './components/SoldHammerOverlay';
 import VoiceRoomBar from './components/VoiceRoomBar';
 import LiveChatDrawer from './components/LiveChatDrawer';
+import AudioSettingsModal from './components/AudioSettingsModal';
 import { soundFx } from './utils/soundFx';
 
 export default function App() {
@@ -14,7 +15,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [hammerEvent, setHammerEvent] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [showAudioSettings, setShowAudioSettings] = useState(false);
+  const [muted, setMuted] = useState(() => soundFx.muted);
   const [isSyncing, setIsSyncing] = useState(false);
   const [myPeerId, setMyPeerId] = useState(null);
   const [voicePeers, setVoicePeers] = useState([]);
@@ -51,6 +53,7 @@ export default function App() {
   };
 
   useEffect(() => {
+    soundFx.preloadAll();
     fetch('/api/state')
       .then((r) => r.json())
       .then((data) => setSnapshot(data))
@@ -213,6 +216,16 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              onClick={() => setShowAudioSettings(true)}
+              title="Audio & Mute Settings"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150 cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Audio</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 const next = !muted;
                 setMuted(next);
@@ -302,6 +315,14 @@ export default function App() {
         senderRole={session.role}
         senderColor={roleColor}
       />
+
+      {showAudioSettings && (
+        <AudioSettingsModal
+          teams={snapshot.teams}
+          onClose={() => setShowAudioSettings(false)}
+          onSettingsChange={(s) => setMuted(Boolean(s.muteAll))}
+        />
+      )}
     </div>
   );
 }

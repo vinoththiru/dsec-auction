@@ -17,6 +17,7 @@ import TeamLedgerGrid from './TeamLedgerGrid';
 import TeamBadge from './TeamBadge';
 import SetPlayersModal from './SetPlayersModal';
 import { formatCr } from '../utils/formatPrice';
+import { soundFx } from '../utils/soundFx';
 
 function checkEligibility(team, player, state) {
   if (!state || state.status !== 'live' || !player || state.current_player_id !== player.id) {
@@ -304,13 +305,14 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                       key={t.id}
                       type="button"
                       disabled={!elig.allowed}
-                      onClick={() =>
+                      onClick={() => {
+                        soundFx.playBid(t.short_code, { local: true });
                         exec('/api/auction/bid/confirm', {
                           teamId: t.id,
                           amount: elig.nextBid,
                           expectedAmount: elig.nextBid,
-                        })
-                      }
+                        });
+                      }}
                       className="flex items-center gap-2.5 p-2.5 rounded-xl border border-white/10 bg-slate-950/70 hover:border-amber-400/60 hover:bg-slate-900 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed text-left transition-all duration-150"
                       title={elig.allowed ? `Bid ${formatCr(elig.nextBid)}` : elig.reason}
                     >
@@ -418,12 +420,13 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               <button
                 type="button"
                 disabled={!myEligibility?.allowed}
-                onClick={() =>
+                onClick={() => {
+                  soundFx.playBid(myTeam.short_code, { local: true });
                   exec('/api/auction/bid/submit', {
                     teamId: myTeam.id,
                     expectedAmount: myEligibility?.nextBid,
-                  })
-                }
+                  });
+                }}
                 className="w-full sm:w-auto px-7 py-3.5 sm:py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 active:scale-95 text-white font-black text-base sm:text-sm shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150"
               >
                 {myEligibility?.allowed
