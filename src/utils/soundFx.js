@@ -49,6 +49,7 @@ class SoundFX {
     this.cache = new Map(); // src -> HTMLAudioElement
     this.activeAudio = null;
     this.activeTimer = null;
+    this.pendingLocalEchoes = 0;
     this.lastLocalBidTime = 0;
   }
 
@@ -204,10 +205,13 @@ class SoundFX {
     if (this.settings.muteAll || this.settings.muteBids) return;
     const now = Date.now();
     if (local) {
+      this.pendingLocalEchoes += 1;
       this.lastLocalBidTime = now;
-    } else if (now - this.lastLocalBidTime < 1500) {
-      // Avoid double-playing when our own bid echoes back over WebSocket
+    } else if (this.pendingLocalEchoes > 0 && now - this.lastLocalBidTime < 10000) {
+      this.pendingLocalEchoes -= 1;
       return;
+    } else if (now - this.lastLocalBidTime >= 10000) {
+      this.pendingLocalEchoes = 0;
     }
 
     const code = String(teamShortCode || '').toUpperCase();
