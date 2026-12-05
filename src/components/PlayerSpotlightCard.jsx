@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Globe, Flag, Sparkles, Shuffle, ArrowRight } from 'lucide-react';
+import { Globe, Flag, Sparkles, Shuffle, ArrowRight, Gavel, Ban } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 
 function getInitials(name) {
@@ -77,6 +77,7 @@ export default function PlayerSpotlightCard({
   availableInSet = 0,
   onDrawRandom,
   onAdvanceSet,
+  onFinalize,
 }) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -226,6 +227,27 @@ export default function PlayerSpotlightCard({
             ) : (
               <div className="text-xs font-semibold text-slate-400 italic">
                 No confirmed bids yet
+              </div>
+            )}
+
+            {isAuctioneer && onFinalize && (
+              <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={!state.highest_bidder_team_id}
+                  onClick={onFinalize}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
+                >
+                  <Gavel className="w-4 h-4" /> Mark SOLD
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(state.highest_bidder_team_id)}
+                  onClick={onFinalize}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-white font-bold text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
+                >
+                  <Ban className="w-4 h-4" /> Mark UNSOLD
+                </button>
               </div>
             )}
           </div>

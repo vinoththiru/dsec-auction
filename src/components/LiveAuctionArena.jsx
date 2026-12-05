@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import {
-  Gavel,
-  Shuffle,
   SkipForward,
-  ArrowRight,
   Check,
   X,
-  Ban,
   AlertCircle,
   Undo2,
   Search,
@@ -255,6 +251,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
         availableInSet={availableInSet}
         onDrawRandom={() => exec('/api/auction/draw')}
         onAdvanceSet={() => exec('/api/auction/advance-set', { skip: false })}
+        onFinalize={() => exec('/api/auction/finalize')}
       />
 
       {/* AUCTIONEER CONTROLS */}
@@ -336,28 +333,8 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               {!currentPlayer && availableInSet > 0 && (
                 <button
                   type="button"
-                  onClick={() => exec('/api/auction/draw')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm transition-all duration-150"
-                >
-                  <Shuffle className="w-4 h-4" /> Draw Random Player
-                </button>
-              )}
-
-              {!currentPlayer && availableInSet === 0 && (
-                <button
-                  type="button"
-                  onClick={() => exec('/api/auction/advance-set', { skip: false })}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-95 text-white font-black text-sm transition-all duration-150"
-                >
-                  <ArrowRight className="w-4 h-4" /> Advance to Next Set
-                </button>
-              )}
-
-              {!currentPlayer && availableInSet > 0 && (
-                <button
-                  type="button"
                   onClick={() => exec('/api/auction/advance-set', { skip: true })}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs transition-all duration-150"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs transition-all duration-150 cursor-pointer"
                 >
                   <SkipForward className="w-4 h-4" /> Skip Set
                 </button>
@@ -367,32 +344,11 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                 type="button"
                 onClick={() => exec('/api/auction/undo')}
                 title="Undo last bid or last sale"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 active:scale-95 text-slate-300 font-bold text-xs transition-all duration-150"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 active:scale-95 text-slate-300 font-bold text-xs transition-all duration-150 cursor-pointer"
               >
                 <Undo2 className="w-4 h-4" /> Undo
               </button>
             </div>
-
-            {currentPlayer && (
-              <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                <button
-                  type="button"
-                  disabled={!state.highest_bidder_team_id}
-                  onClick={() => exec('/api/auction/finalize')}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-sm disabled:opacity-40 transition-all duration-150"
-                >
-                  <Gavel className="w-4 h-4" /> Mark SOLD
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(state.highest_bidder_team_id)}
-                  onClick={() => exec('/api/auction/finalize')}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-white font-bold text-sm disabled:opacity-40 transition-all duration-150"
-                >
-                  <Ban className="w-4 h-4" /> Mark UNSOLD
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
