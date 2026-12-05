@@ -2,6 +2,7 @@ const TEAM_BID_AUDIO = {
   CSK: { src: '/audio/csk-bid.mp3' },
   DC: { src: '/audio/dc-bid.mp3' },
   MI: { src: '/audio/mi-bid.mp3', maxDurationMs: 1500 },
+  RCB: [{ src: '/audio/rcb-bid-1.mp3' }, { src: '/audio/rcb-bid-2.mp3' }],
   SRH: { src: '/audio/srh-bid.mp3' },
 };
 
@@ -42,7 +43,10 @@ class SoundFX {
 
   playBid(teamShortCode) {
     const code = String(teamShortCode || '').toUpperCase();
-    const customClip = TEAM_BID_AUDIO[code];
+    const entry = TEAM_BID_AUDIO[code];
+    const customClip = Array.isArray(entry)
+      ? entry[Math.floor(Math.random() * entry.length)]
+      : entry;
     if (customClip) {
       if (this.muted || typeof window === 'undefined') return;
       try {
