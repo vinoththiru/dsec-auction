@@ -33,6 +33,9 @@ export default function App() {
   const handleLogin = (sess) => {
     setSession(sess);
     sessionStorage.setItem('dsec_auction_session', JSON.stringify(sess));
+    if (sess.role === 'team') {
+      soundFx.playStartAuction();
+    }
   };
 
   const handleLogout = () => {
@@ -87,7 +90,7 @@ export default function App() {
         } else if (event === 'BID_CONFIRMED' || event === 'BID_PENDING') {
           soundFx.playBid();
         } else if (event === 'AUCTION_STARTED') {
-          soundFx.playSetAdvance();
+          soundFx.playStartAuction();
         }
       } catch {
         // ignore malformed message

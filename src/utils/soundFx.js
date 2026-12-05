@@ -63,6 +63,19 @@ class SoundFX {
     this._tone(554.37, 0.12, 'triangle', 0.12, 0.08);
     this._tone(659.25, 0.24, 'triangle', 0.14, 0.16);
   }
+
+  playStartAuction() {
+    if (this.muted || typeof window === 'undefined') return;
+    try {
+      const audio = new Audio('/audio/auction-start.mp3');
+      audio.volume = 0.9;
+      audio.play().catch(() => {
+        this.playSetAdvance();
+      });
+    } catch {
+      this.playSetAdvance();
+    }
+  }
 }
 
 export const soundFx = new SoundFX();
