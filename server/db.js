@@ -151,7 +151,7 @@ async function initDb() {
       pending_bid_team_id TEXT,
       pending_bid_amount ${numType},
       bid_increment ${numType} NOT NULL DEFAULT 25,
-      admin_pin TEXT NOT NULL DEFAULT '1234',
+      admin_pin TEXT NOT NULL DEFAULT '8689',
       updated_at TEXT NOT NULL
     );
 
@@ -190,9 +190,11 @@ async function initDb() {
   if (!existingState) {
     await db.run(
       `INSERT INTO auction_state (id, status, bid_increment, admin_pin, updated_at)
-       VALUES (1, 'setup', 25, '1234', ?)`,
+       VALUES (1, 'setup', 25, '8689', ?)`,
       [new Date().toISOString()]
     );
+  } else {
+    await db.run("UPDATE auction_state SET admin_pin = '8689' WHERE id = 1 AND admin_pin = '1234'");
   }
 }
 

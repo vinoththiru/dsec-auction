@@ -129,7 +129,7 @@ app.post('/api/auth/verify', async (req, res) => {
       if (String(pin) === String(snapshot.state.admin_pin)) {
         return res.json({ ok: true, role: 'auctioneer' });
       }
-      return res.status(401).json({ error: 'Invalid Auctioneer PIN (default: 1234)' });
+      return res.status(401).json({ error: 'Invalid Auctioneer PIN' });
     }
     if (role === 'team') {
       const team = snapshot.teams.find((t) => t.id === teamId);
