@@ -335,6 +335,11 @@ app.post('/api/auction/undo', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.undoLastAction());
 });
 
+app.post('/api/auction/timer', requireRole('auctioneer'), (req, res) => {
+  const { seconds } = req.body || {};
+  handleAction(res, () => engine.setTimerSeconds(seconds));
+});
+
 app.post('/api/auction/reset', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.resetAuction());
 });
@@ -349,8 +354,25 @@ if (fs.existsSync(distDir)) {
 }
 
 const PORT = process.env.PORT || 3001;
+let autoUnsoldRunning = false;
+
 initDb()
   .then(() => {
+    setInterval(async () => {
+      if (autoUnsoldRunning) return;
+      autoUnsoldRunning = true;
+      try {
+        const result = await engine.checkAutoUnsold();
+        if (result) {
+          broadcast(result.event, result.payload, result.snapshot);
+        }
+      } catch {
+        // ignore transient timer check errors
+      } finally {
+        autoUnsoldRunning = false;
+      }
+    }, 1000);
+
     server.listen(PORT, () => {
       console.log(
         `DSEC Auction server listening on http://localhost:${PORT} (${USE_PG ? 'PostgreSQL' : 'SQLite'})`

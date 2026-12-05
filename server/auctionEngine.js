@@ -274,6 +274,8 @@ async function drawNextPlayerInternal(tx) {
   }
 
   const chosen = available[Math.floor(Math.random() * available.length)];
+  const timerSec = Math.min(60, Math.max(45, Number(state.timer_seconds) || 45));
+  const deadline = new Date(Date.now() + timerSec * 1000).toISOString();
   await tx.run("UPDATE players SET status = 'on_block' WHERE id = ?", [chosen.id]);
   await tx.run(
     `UPDATE auction_state
@@ -282,9 +284,10 @@ async function drawNextPlayerInternal(tx) {
          highest_bidder_team_id = NULL,
          pending_bid_team_id = NULL,
          pending_bid_amount = NULL,
+         bid_deadline = ?,
          updated_at = ?
      WHERE id = 1`,
-    [chosen.id, nowIso()]
+    [chosen.id, deadline, nowIso()]
   );
 
   return chosen;
@@ -374,6 +377,9 @@ async function drawSpecificPlayer(playerId) {
       await tx.run('UPDATE sets SET status = ? WHERE id = ?', [curStatus, state.current_set_id]);
     }
 
+    const timerSec = Math.min(60, Math.max(45, Number(state.timer_seconds) || 45));
+    const deadline = new Date(Date.now() + timerSec * 1000).toISOString();
+
     await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [targetSet.id]);
     await tx.run("UPDATE players SET status = 'on_block' WHERE id = ?", [player.id]);
     await tx.run(
@@ -384,9 +390,10 @@ async function drawSpecificPlayer(playerId) {
            highest_bidder_team_id = NULL,
            pending_bid_team_id = NULL,
            pending_bid_amount = NULL,
+           bid_deadline = ?,
            updated_at = ?
        WHERE id = 1`,
-      [targetSet.id, player.id, nowIso()]
+      [targetSet.id, player.id, deadline, nowIso()]
     );
 
     return {
@@ -566,15 +573,19 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
       throw new Error(`Insufficient purse for ${team.name} after slot reserve.`);
     }
 
+    const timerSec = Math.min(60, Math.max(45, Number(state.timer_seconds) || 45));
+    const deadline = new Date(Date.now() + timerSec * 1000).toISOString();
+
     await tx.run(
       `UPDATE auction_state
        SET current_bid = ?,
            highest_bidder_team_id = ?,
            pending_bid_team_id = NULL,
            pending_bid_amount = NULL,
+           bid_deadline = ?,
            updated_at = ?
        WHERE id = 1`,
-      [finalAmount, team.id, nowIso()]
+      [finalAmount, team.id, deadline, nowIso()]
     );
 
     await tx.run(
@@ -650,6 +661,7 @@ async function finalizePlayerSale() {
              highest_bidder_team_id = NULL,
              pending_bid_team_id = NULL,
              pending_bid_amount = NULL,
+             bid_deadline = NULL,
              updated_at = ?
          WHERE id = 1`,
         [nowIso()]
@@ -723,6 +735,7 @@ async function finalizePlayerSale() {
            highest_bidder_team_id = NULL,
            pending_bid_team_id = NULL,
            pending_bid_amount = NULL,
+           bid_deadline = NULL,
            updated_at = ?
        WHERE id = 1`,
       [nowIso()]
@@ -902,6 +915,45 @@ async function getRecentChatMessages() {
   }));
 }
 
+async function setTimerSeconds(seconds) {
+  const clamped = Math.min(60, Math.max(45, Math.round(Number(seconds) || 45)));
+  return withTx(async (tx) => {
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
+    const nextDeadline =
+      state.status === 'live' && state.current_player_id
+        ? new Date(Date.now() + clamped * 1000).toISOString()
+        : state.bid_deadline;
+    await tx.run('UPDATE auction_state SET timer_seconds = ?, bid_deadline = ?, updated_at = ? WHERE id = 1', [
+      clamped,
+      nextDeadline,
+      nowIso(),
+    ]);
+    const updatedState = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    return {
+      event: 'TIMER_UPDATED',
+      payload: { timerSeconds: clamped, state: updatedState },
+      snapshot: null,
+    };
+  });
+}
+
+async function checkAutoUnsold() {
+  const state = await db.get('SELECT * FROM auction_state WHERE id = 1');
+  if (
+    !state ||
+    state.status !== 'live' ||
+    !state.current_player_id ||
+    state.highest_bidder_team_id ||
+    !state.bid_deadline
+  ) {
+    return null;
+  }
+  if (Date.now() < new Date(state.bid_deadline).getTime()) {
+    return null;
+  }
+  return finalizePlayerSale();
+}
+
 async function resetAuction() {
   return withTx(async (tx) => {
     await tx.exec('DELETE FROM bids_transactions');
@@ -965,6 +1017,8 @@ module.exports = {
   clearPendingBid,
   finalizePlayerSale,
   undoLastAction,
+  setTimerSeconds,
+  checkAutoUnsold,
   saveChatMessage,
   getRecentChatMessages,
   resetAuction,

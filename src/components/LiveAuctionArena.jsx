@@ -7,6 +7,7 @@ import {
   Undo2,
   Search,
   Zap,
+  Clock,
 } from 'lucide-react';
 import PlayerSpotlightCard from './PlayerSpotlightCard';
 import TeamLedgerGrid from './TeamLedgerGrid';
@@ -348,6 +349,28 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               >
                 <Undo2 className="w-4 h-4" /> Undo
               </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-slate-400 font-semibold">Fair Time:</span>
+              {[45, 50, 55, 60].map((sec) => {
+                const active = (Number(state.timer_seconds) || 45) === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => exec('/api/auction/timer', { seconds: sec })}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                      active
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -158,6 +158,8 @@ async function initDb() {
       pending_bid_team_id TEXT,
       pending_bid_amount ${numType},
       bid_increment ${numType} NOT NULL DEFAULT 25,
+      timer_seconds INTEGER NOT NULL DEFAULT 45,
+      bid_deadline TEXT,
       admin_pin TEXT NOT NULL DEFAULT '8689',
       spectator_pin TEXT NOT NULL DEFAULT '5555',
       updated_at TEXT NOT NULL
@@ -184,11 +186,19 @@ async function initDb() {
 
   if (USE_PG) {
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS spectator_pin TEXT NOT NULL DEFAULT '5555'");
+    await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS timer_seconds INTEGER NOT NULL DEFAULT 45");
+    await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS bid_deadline TEXT");
   } else {
     // Safe migrations for existing local SQLite files
     const stateCols = (await db.all('PRAGMA table_info(auction_state)')).map((c) => c.name);
     if (!stateCols.includes('spectator_pin')) {
       await db.exec("ALTER TABLE auction_state ADD COLUMN spectator_pin TEXT NOT NULL DEFAULT '5555'");
+    }
+    if (!stateCols.includes('timer_seconds')) {
+      await db.exec('ALTER TABLE auction_state ADD COLUMN timer_seconds INTEGER NOT NULL DEFAULT 45');
+    }
+    if (!stateCols.includes('bid_deadline')) {
+      await db.exec('ALTER TABLE auction_state ADD COLUMN bid_deadline TEXT');
     }
     const teamCols = (await db.all('PRAGMA table_info(teams)')).map((c) => c.name);
     if (!teamCols.includes('initial_remaining_purse')) {

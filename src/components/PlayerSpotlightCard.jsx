@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Globe, Flag, Sparkles, Shuffle, ArrowRight, Gavel, Ban } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Globe, Flag, Sparkles, Shuffle, ArrowRight, Gavel, Ban, Clock } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 
 function getInitials(name) {
@@ -80,6 +80,23 @@ export default function PlayerSpotlightCard({
   onFinalize,
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(null);
+
+  const totalTimerSec = Math.min(60, Math.max(45, Number(state?.timer_seconds) || 45));
+
+  useEffect(() => {
+    if (!player || !state?.bid_deadline) {
+      setSecondsLeft(null);
+      return;
+    }
+    const update = () => {
+      const diff = Math.max(0, Math.ceil((new Date(state.bid_deadline).getTime() - Date.now()) / 1000));
+      setSecondsLeft(diff);
+    };
+    update();
+    const id = setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [player, state?.bid_deadline]);
 
   if (!player) {
     return (
@@ -202,8 +219,43 @@ export default function PlayerSpotlightCard({
             </div>
           </div>
 
+          {/* Fair Time Countdown Bar */}
+          {secondsLeft !== null && (
+            <div className="mt-4 space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                  <Clock className={`w-3.5 h-3.5 ${secondsLeft <= 8 ? 'text-rose-400 animate-pulse' : 'text-amber-400'}`} />
+                  {state.highest_bidder_team_id ? 'Fair Bid Timer' : 'Auto-Unsold Countdown'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-md font-black ${
+                    secondsLeft <= 8
+                      ? 'bg-rose-500/20 text-rose-300 animate-pulse'
+                      : secondsLeft <= 15
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'bg-emerald-500/20 text-emerald-300'
+                  }`}
+                >
+                  {secondsLeft}s
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    secondsLeft <= 8
+                      ? 'bg-rose-500'
+                      : secondsLeft <= 15
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400'
+                  }`}
+                  style={{ width: `${Math.min(100, (secondsLeft / totalTimerSec) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Current Bid Banner */}
-          <div className="mt-5 p-3.5 sm:p-4 rounded-2xl bg-slate-950/80 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="mt-4 p-3.5 sm:p-4 rounded-2xl bg-slate-950/80 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div>
               <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
                 {state.current_bid != null ? 'Current Highest Bid' : 'Opening Bid'}
