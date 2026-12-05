@@ -1,6 +1,7 @@
 const TEAM_BID_AUDIO = {
   CSK: { src: '/audio/csk-bid.mp3' },
   DC: { src: '/audio/dc-bid.mp3' },
+  KKR: { src: '/audio/kkr-bid.mp3' },
   MI: { src: '/audio/mi-bid.mp3', maxDurationMs: 1500 },
   RCB: [{ src: '/audio/rcb-bid-1.mp3' }, { src: '/audio/rcb-bid-2.mp3' }],
   SRH: { src: '/audio/srh-bid.mp3' },
