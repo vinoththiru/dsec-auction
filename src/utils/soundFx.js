@@ -44,8 +44,7 @@ class SoundFX {
     this._tone(587.33, 0.22, 'triangle', 0.12, 0.12);
   }
 
-  playSold() {
-    // Gavel thud + celebratory major chord
+  _playSynthSold() {
     this._tone(110, 0.18, 'triangle', 0.28, 0);
     this._tone(523.25, 0.35, 'triangle', 0.15, 0.08);
     this._tone(659.25, 0.35, 'triangle', 0.14, 0.14);
@@ -53,10 +52,25 @@ class SoundFX {
     this._tone(1046.5, 0.55, 'sine', 0.14, 0.26);
   }
 
-  playUnsold() {
+  playSold() {
     if (this.muted || typeof window === 'undefined') return;
     try {
-      const audio = new Audio('/audio/player-unsold.mp3');
+      const audio = new Audio('/audio/player-sold.mp3');
+      audio.volume = 0.95;
+      audio.play().catch(() => {
+        this._playSynthSold();
+      });
+    } catch {
+      this._playSynthSold();
+    }
+  }
+
+  playUnsold() {
+    if (this.muted || typeof window === 'undefined') return;
+    const clips = ['/audio/player-unsold.mp3', '/audio/player-unsold-2.mp3'];
+    const chosen = clips[Math.floor(Math.random() * clips.length)];
+    try {
+      const audio = new Audio(chosen);
       audio.volume = 0.95;
       audio.play().catch(() => {
         this._tone(311.13, 0.16, 'sine', 0.12, 0);
