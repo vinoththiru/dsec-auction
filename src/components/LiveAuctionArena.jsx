@@ -351,11 +351,13 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex items-center gap-1.5 text-xs flex-wrap">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
               <span className="text-slate-400 font-semibold">Fair Time:</span>
-              {[45, 50, 55, 60].map((sec) => {
-                const active = (Number(state.timer_seconds) || 45) === sec;
+              {[0, 45, 50, 55, 60].map((sec) => {
+                const currentTimer =
+                  state.timer_seconds != null ? Number(state.timer_seconds) : 45;
+                const active = currentTimer === sec;
                 return (
                   <button
                     key={sec}
@@ -367,7 +369,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                     }`}
                   >
-                    {sec}s
+                    {sec === 0 ? 'Off' : `${sec}s`}
                   </button>
                 );
               })}
