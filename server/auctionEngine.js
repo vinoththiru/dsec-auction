@@ -675,6 +675,9 @@ async function finalizePlayerSale() {
       await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [state.current_set_id]);
     }
 
+    const soldSetRow = await tx.get('SELECT name FROM sets WHERE id = ?', [player.set_id]);
+    const fromUnsoldList = Boolean(soldSetRow && soldSetRow.name === 'Unsold Players');
+
     return {
       event: 'PLAYER_SOLD',
       payload: {
@@ -685,6 +688,7 @@ async function finalizePlayerSale() {
         teamShortCode: team.short_code,
         primaryColor: team.primary_color,
         finalPrice,
+        fromUnsoldList,
         remainingPurse: newPurse,
         remainingSlots: newSlots,
         remainingForeignSlots: newForeignSlots,

@@ -76,6 +76,19 @@ class SoundFX {
       this.playSetAdvance();
     }
   }
+
+  playUnsoldSold() {
+    if (this.muted || typeof window === 'undefined') return;
+    try {
+      const audio = new Audio('/audio/unsold-sold.mp3');
+      audio.volume = 0.95;
+      audio.play().catch(() => {
+        this.playSold();
+      });
+    } catch {
+      this.playSold();
+    }
+  }
 }
 
 export const soundFx = new SoundFX();

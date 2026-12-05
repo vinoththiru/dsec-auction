@@ -78,7 +78,11 @@ export default function App() {
         } else if (event === 'VOICE_SIGNAL') {
           if (voiceSignalRef.current) voiceSignalRef.current(payload);
         } else if (event === 'PLAYER_SOLD') {
-          soundFx.playSold();
+          if (payload?.fromUnsoldList) {
+            soundFx.playUnsoldSold();
+          } else {
+            soundFx.playSold();
+          }
           setHammerEvent({ type: 'SOLD', ...payload });
         } else if (event === 'PLAYER_UNSOLD') {
           soundFx.playUnsold();
