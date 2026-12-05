@@ -1,0 +1,744 @@
+const crypto = require('node:crypto');
+const { db, withTx } = require('./db');
+
+function uid() {
+  return crypto.randomUUID();
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function getIncrement(_currentBid, defaultIncrement = 25) {
+  return defaultIncrement;
+}
+
+function canTeamBid(team, player, state) {
+  if (!state || state.status !== 'live' || !player || state.current_player_id !== player.id) {
+    return { allowed: false, reason: 'No active player on the block' };
+  }
+  if (!team) {
+    return { allowed: false, reason: 'Invalid team' };
+  }
+  if (state.highest_bidder_team_id === team.id) {
+    return { allowed: false, reason: 'You already hold the highest bid' };
+  }
+  if (team.remaining_slots <= 0) {
+    return { allowed: false, reason: '0 player slots remaining' };
+  }
+  if (player.is_overseas && team.remaining_foreign_slots <= 0) {
+    return { allowed: false, reason: '0 foreign slots remaining' };
+  }
+
+  const nextBid =
+    state.current_bid == null
+      ? Number(player.base_price)
+      : Number(state.current_bid) + getIncrement(Number(state.current_bid), Number(state.bid_increment));
+
+  if (Number(team.remaining_purse) < nextBid) {
+    return { allowed: false, reason: `Insufficient purse (need ${nextBid})` };
+  }
+
+  return { allowed: true, nextBid };
+}
+
+async function getFullSnapshot(client = db) {
+  const state = await client.get('SELECT * FROM auction_state WHERE id = 1');
+  const sets = await client.all('SELECT * FROM sets ORDER BY sort_order ASC');
+  const teams = await client.all('SELECT * FROM teams ORDER BY name ASC');
+  const rawPlayers = await client.all('SELECT * FROM players');
+  const players = rawPlayers.map((p) => ({
+    ...p,
+    is_overseas: Boolean(p.is_overseas),
+    stats: p.stats_json ? JSON.parse(p.stats_json) : null,
+  }));
+  const recentTransactions = await client.all(
+    `SELECT bt.*, p.name AS player_name, t.name AS team_name, t.short_code AS team_short_code
+     FROM bids_transactions bt
+     LEFT JOIN players p ON bt.player_id = p.id
+     LEFT JOIN teams t ON bt.team_id = t.id
+     ORDER BY bt.created_at DESC
+     LIMIT 30`
+  );
+
+  return { state, sets, teams, players, recentTransactions };
+}
+
+async function importSetup({ players, teams, retainedPlayers = [], bidIncrement = 25 }) {
+  if (!Array.isArray(players) || players.length === 0) {
+    throw new Error('At least one player is required.');
+  }
+  if (!Array.isArray(teams) || teams.length < 2) {
+    throw new Error('At least two teams are required.');
+  }
+
+  return withTx(async (tx) => {
+    await tx.exec('DELETE FROM bids_transactions');
+    await tx.exec('DELETE FROM players');
+    await tx.exec('DELETE FROM sets');
+    await tx.exec('DELETE FROM teams');
+
+    const setMap = new Map();
+    let order = 1;
+    for (const p of players) {
+      const setName = String(p.set || 'Set 1').trim();
+      if (!setMap.has(setName)) {
+        const setId = uid();
+        setMap.set(setName, setId);
+        await tx.run('INSERT INTO sets (id, name, sort_order, status) VALUES (?, ?, ?, ?)', [
+          setId,
+          setName,
+          order++,
+          'pending',
+        ]);
+      }
+    }
+
+    let retainedSetId = null;
+    if (Array.isArray(retainedPlayers) && retainedPlayers.length > 0) {
+      retainedSetId = uid();
+      await tx.run('INSERT INTO sets (id, name, sort_order, status) VALUES (?, ?, ?, ?)', [
+        retainedSetId,
+        'Retained',
+        0,
+        'completed',
+      ]);
+    }
+
+    const defaultColors = [
+      ['#1d4ed8', '#fbbf24'],
+      ['#b91c1c', '#fde047'],
+      ['#7e22ce', '#facc15'],
+      ['#0f766e', '#f97316'],
+      ['#be185d', '#38bdf8'],
+      ['#15803d', '#facc15'],
+      ['#c2410c', '#fef08a'],
+      ['#334155', '#38bdf8'],
+    ];
+
+    const teamIdByCode = new Map();
+    for (let idx = 0; idx < teams.length; idx++) {
+      const t = teams[idx];
+      const name = String(t.name).trim();
+      const shortCode =
+        String(t.shortCode || '')
+          .trim()
+          .toUpperCase() ||
+        name
+          .split(/\s+/)
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 3)
+          .toUpperCase();
+      const [defPrim, defSec] = defaultColors[idx % defaultColors.length];
+      const totalPurse = Number(t.totalPurse);
+      const remainingPurse = t.remainingPurse != null ? Number(t.remainingPurse) : totalPurse;
+      const totalSlots = Number(t.totalSlots);
+      const remainingSlots = t.remainingSlots != null ? Number(t.remainingSlots) : totalSlots;
+      const foreignLimit = Number(t.foreignSlots);
+      const remainingForeign =
+        t.remainingForeignSlots != null ? Number(t.remainingForeignSlots) : foreignLimit;
+
+      const teamId = uid();
+      teamIdByCode.set(shortCode, teamId);
+
+      await tx.run(
+        `INSERT INTO teams (
+          id, name, short_code, primary_color, secondary_color, logo_url,
+          total_purse, remaining_purse, initial_remaining_purse,
+          total_slots, remaining_slots, initial_remaining_slots,
+          foreign_slot_limit, remaining_foreign_slots, initial_remaining_foreign_slots,
+          access_pin
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          teamId,
+          name,
+          shortCode,
+          t.primaryColor || defPrim,
+          t.secondaryColor || defSec,
+          t.logoUrl ? String(t.logoUrl).trim() : null,
+          totalPurse,
+          remainingPurse,
+          remainingPurse,
+          totalSlots,
+          remainingSlots,
+          remainingSlots,
+          foreignLimit,
+          remainingForeign,
+          remainingForeign,
+          String(t.accessPin || String(1001 + idx)),
+        ]
+      );
+    }
+
+    const insertPlayerSql = `
+      INSERT INTO players (
+        id, name, set_id, original_set_id, role, base_price, nationality, is_overseas,
+        photo_url, stats_json, status, sold_price, sold_to_team_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    for (const p of players) {
+      const setName = String(p.set || 'Set 1').trim();
+      const setId = setMap.get(setName);
+      const nat = String(p.nationality || 'Indian').trim();
+      const isOverseas = nat.toLowerCase() !== 'indian' ? 1 : 0;
+      const statsJson = p.stats ? JSON.stringify(p.stats) : null;
+
+      await tx.run(insertPlayerSql, [
+        uid(),
+        String(p.name).trim(),
+        setId,
+        setId,
+        String(p.role || 'Batsman').trim(),
+        Number(p.basePrice),
+        nat,
+        isOverseas,
+        p.photoUrl ? String(p.photoUrl).trim() : null,
+        statsJson,
+        'available',
+        null,
+        null,
+      ]);
+    }
+
+    if (retainedSetId) {
+      for (const rp of retainedPlayers) {
+        const teamId = teamIdByCode.get(String(rp.teamShortCode).toUpperCase());
+        if (!teamId) continue;
+        const isOverseas = rp.isOverseas ? 1 : 0;
+        await tx.run(insertPlayerSql, [
+          uid(),
+          String(rp.name).trim(),
+          retainedSetId,
+          retainedSetId,
+          String(rp.role || 'Retained').trim(),
+          Number(rp.price),
+          isOverseas ? 'Overseas' : 'Indian',
+          isOverseas,
+          null,
+          null,
+          'sold',
+          Number(rp.price),
+          teamId,
+        ]);
+      }
+    }
+
+    await tx.run(
+      `UPDATE auction_state
+       SET status = 'setup',
+           current_set_id = NULL,
+           current_player_id = NULL,
+           current_bid = NULL,
+           highest_bidder_team_id = NULL,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           bid_increment = ?,
+           updated_at = ?
+       WHERE id = 1`,
+      [Number(bidIncrement) || 25, nowIso()]
+    );
+
+    return getFullSnapshot(tx);
+  });
+}
+
+async function drawNextPlayerInternal(tx) {
+  const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+  if (!state.current_set_id) {
+    throw new Error('No active set selected.');
+  }
+  if (state.current_player_id) {
+    throw new Error('Finalize the current player before drawing the next player.');
+  }
+
+  const available = await tx.all(
+    "SELECT * FROM players WHERE set_id = ? AND status = 'available'",
+    [state.current_set_id]
+  );
+
+  if (available.length === 0) {
+    throw new Error('No remaining players in the current set. Advance to the next set.');
+  }
+
+  const chosen = available[Math.floor(Math.random() * available.length)];
+  await tx.run("UPDATE players SET status = 'on_block' WHERE id = ?", [chosen.id]);
+  await tx.run(
+    `UPDATE auction_state
+     SET current_player_id = ?,
+         current_bid = NULL,
+         highest_bidder_team_id = NULL,
+         pending_bid_team_id = NULL,
+         pending_bid_amount = NULL,
+         updated_at = ?
+     WHERE id = 1`,
+    [chosen.id, nowIso()]
+  );
+
+  return chosen;
+}
+
+async function startAuction() {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status === 'live') {
+      return { event: 'AUCTION_RESUMED', snapshot: await getFullSnapshot(tx) };
+    }
+
+    const firstSet = await tx.get(
+      "SELECT * FROM sets WHERE status = 'pending' ORDER BY sort_order ASC LIMIT 1"
+    );
+    if (!firstSet) {
+      throw new Error('Cannot start auction: no pending player sets found.');
+    }
+
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [firstSet.id]);
+    await tx.run(
+      `UPDATE auction_state
+       SET status = 'live',
+           current_set_id = ?,
+           current_player_id = NULL,
+           current_bid = NULL,
+           highest_bidder_team_id = NULL,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [firstSet.id, nowIso()]
+    );
+
+    return {
+      event: 'AUCTION_STARTED',
+      payload: { setId: firstSet.id },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function drawNextPlayer() {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live') {
+      throw new Error('Auction is not live.');
+    }
+    const player = await drawNextPlayerInternal(tx);
+    return {
+      event: 'PLAYER_DRAWN',
+      payload: { playerId: player.id },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function getOrCreateUnsoldSet(tx) {
+  let unsoldSet = await tx.get("SELECT * FROM sets WHERE name = 'Unsold Players'");
+  if (!unsoldSet) {
+    const id = uid();
+    await tx.run('INSERT INTO sets (id, name, sort_order, status) VALUES (?, ?, ?, ?)', [
+      id,
+      'Unsold Players',
+      999,
+      'pending',
+    ]);
+    unsoldSet = await tx.get('SELECT * FROM sets WHERE id = ?', [id]);
+  }
+  return unsoldSet;
+}
+
+async function advanceSet({ skip = false } = {}) {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live') {
+      throw new Error('Auction is not live.');
+    }
+    if (state.current_player_id) {
+      throw new Error('Finalize the current player (SOLD or UNSOLD) before changing sets.');
+    }
+
+    const currentSet = await tx.get('SELECT * FROM sets WHERE id = ?', [state.current_set_id]);
+    if (currentSet) {
+      const row = await tx.get(
+        "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+        [currentSet.id]
+      );
+      const remaining = Number(row.cnt);
+
+      if (remaining > 0 && !skip) {
+        throw new Error(
+          `Current set "${currentSet.name}" still has ${remaining} available player(s). Exhaust or skip it to proceed.`
+        );
+      }
+
+      if (remaining > 0 && skip) {
+        await tx.run("UPDATE sets SET status = 'skipped' WHERE id = ?", [currentSet.id]);
+      } else {
+        await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [currentSet.id]);
+      }
+    }
+
+    const nextSet = await tx.get(
+      "SELECT * FROM sets WHERE status IN ('pending', 'skipped') AND name != 'Retained' ORDER BY sort_order ASC LIMIT 1"
+    );
+
+    if (!nextSet) {
+      await tx.run(
+        `UPDATE auction_state
+         SET status = 'completed',
+             current_set_id = NULL,
+             current_player_id = NULL,
+             current_bid = NULL,
+             highest_bidder_team_id = NULL,
+             pending_bid_team_id = NULL,
+             pending_bid_amount = NULL,
+             updated_at = ?
+         WHERE id = 1`,
+        [nowIso()]
+      );
+
+      return {
+        event: 'AUCTION_COMPLETED',
+        payload: {},
+        snapshot: await getFullSnapshot(tx),
+      };
+    }
+
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [nextSet.id]);
+    await tx.run('UPDATE auction_state SET current_set_id = ?, updated_at = ? WHERE id = 1', [
+      nextSet.id,
+      nowIso(),
+    ]);
+
+    return {
+      event: 'SET_ADVANCED',
+      payload: { setId: nextSet.id },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function switchToSet(targetSetId) {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live') {
+      throw new Error('Auction is not live.');
+    }
+    if (state.current_player_id) {
+      throw new Error('Finalize the current player (SOLD or UNSOLD) before switching sets.');
+    }
+
+    const targetSet = await tx.get('SELECT * FROM sets WHERE id = ?', [targetSetId]);
+    if (!targetSet || targetSet.name === 'Retained') {
+      throw new Error('Invalid target set.');
+    }
+
+    const targetRemRow = await tx.get(
+      "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+      [targetSet.id]
+    );
+    if (Number(targetRemRow.cnt) === 0) {
+      throw new Error(`Set "${targetSet.name}" is already completed.`);
+    }
+
+    if (state.current_set_id && state.current_set_id !== targetSet.id) {
+      const curRemRow = await tx.get(
+        "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+        [state.current_set_id]
+      );
+      const curStatus = Number(curRemRow.cnt) === 0 ? 'completed' : 'pending';
+      await tx.run('UPDATE sets SET status = ? WHERE id = ?', [curStatus, state.current_set_id]);
+    }
+
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [targetSet.id]);
+    await tx.run('UPDATE auction_state SET current_set_id = ?, updated_at = ? WHERE id = 1', [
+      targetSet.id,
+      nowIso(),
+    ]);
+
+    return {
+      event: 'SET_ADVANCED',
+      payload: { setId: targetSet.id },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function submitTeamBid(teamId) {
+  return confirmBid({ teamId });
+}
+
+async function confirmBid({ teamId, amount } = {}) {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    const targetTeamId = teamId || state.pending_bid_team_id;
+    if (!targetTeamId) {
+      throw new Error('No pending or selected team bid to confirm.');
+    }
+
+    const player = state.current_player_id
+      ? await tx.get('SELECT * FROM players WHERE id = ?', [state.current_player_id])
+      : null;
+    const team = await tx.get('SELECT * FROM teams WHERE id = ?', [targetTeamId]);
+
+    const check = canTeamBid(team, player, state);
+    if (!check.allowed) {
+      throw new Error(check.reason);
+    }
+
+    const finalAmount = amount != null ? Number(amount) : state.pending_bid_amount || check.nextBid;
+    if (finalAmount < check.nextBid) {
+      throw new Error(`Confirmed bid must be at least ${check.nextBid}.`);
+    }
+    if (Number(team.remaining_purse) < finalAmount) {
+      throw new Error(`Insufficient purse for ${team.name}.`);
+    }
+
+    await tx.run(
+      `UPDATE auction_state
+       SET current_bid = ?,
+           highest_bidder_team_id = ?,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [finalAmount, team.id, nowIso()]
+    );
+
+    await tx.run(
+      'INSERT INTO bids_transactions (id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [uid(), player.id, team.id, 'BID', finalAmount, nowIso()]
+    );
+
+    return {
+      event: 'BID_CONFIRMED',
+      payload: { playerId: player.id, teamId: team.id, amount: finalAmount },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function clearPendingBid() {
+  return withTx(async (tx) => {
+    await tx.run(
+      'UPDATE auction_state SET pending_bid_team_id = NULL, pending_bid_amount = NULL, updated_at = ? WHERE id = 1',
+      [nowIso()]
+    );
+    return {
+      event: 'PENDING_BID_CLEARED',
+      payload: {},
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function finalizePlayerSale() {
+  return withTx(async (tx) => {
+    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live' || !state.current_player_id) {
+      throw new Error('No active player on the block.');
+    }
+
+    const player = await tx.get('SELECT * FROM players WHERE id = ?', [state.current_player_id]);
+    if (!player) {
+      throw new Error('Active player record not found.');
+    }
+
+    if (!state.highest_bidder_team_id) {
+      const currentSet = await tx.get('SELECT * FROM sets WHERE id = ?', [state.current_set_id]);
+      const isAlreadyUnsoldRound = currentSet && currentSet.name === 'Unsold Players';
+
+      if (isAlreadyUnsoldRound) {
+        await tx.run("UPDATE players SET status = 'unsold' WHERE id = ?", [player.id]);
+      } else {
+        const unsoldSet = await getOrCreateUnsoldSet(tx);
+        await tx.run("UPDATE players SET set_id = ?, status = 'available' WHERE id = ?", [
+          unsoldSet.id,
+          player.id,
+        ]);
+      }
+
+      await tx.run(
+        'INSERT INTO bids_transactions (id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [uid(), player.id, null, 'UNSOLD', 0, nowIso()]
+      );
+
+      await tx.run(
+        `UPDATE auction_state
+         SET current_player_id = NULL,
+             current_bid = NULL,
+             highest_bidder_team_id = NULL,
+             pending_bid_team_id = NULL,
+             pending_bid_amount = NULL,
+             updated_at = ?
+         WHERE id = 1`,
+        [nowIso()]
+      );
+
+      const remRow = await tx.get(
+        "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+        [state.current_set_id]
+      );
+      const remainingInSet = Number(remRow.cnt);
+
+      if (remainingInSet === 0) {
+        await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [state.current_set_id]);
+      }
+
+      return {
+        event: 'PLAYER_UNSOLD',
+        payload: {
+          playerId: player.id,
+          playerName: player.name,
+          movedToUnsoldSet: !isAlreadyUnsoldRound,
+          setCompleted: remainingInSet === 0,
+        },
+        snapshot: await getFullSnapshot(tx),
+      };
+    }
+
+    const team = await tx.get('SELECT * FROM teams WHERE id = ?', [state.highest_bidder_team_id]);
+    const finalPrice = Number(state.current_bid);
+
+    if (!team) throw new Error('Highest bidder team not found.');
+    if (Number(team.remaining_purse) < finalPrice) throw new Error('Team purse insufficient.');
+    if (team.remaining_slots < 1) throw new Error('Team has no remaining slots.');
+    if (player.is_overseas && team.remaining_foreign_slots < 1) {
+      throw new Error('Team has no remaining foreign slots.');
+    }
+
+    const newPurse = Number(team.remaining_purse) - finalPrice;
+    const newSlots = team.remaining_slots - 1;
+    const newForeignSlots = player.is_overseas
+      ? team.remaining_foreign_slots - 1
+      : team.remaining_foreign_slots;
+
+    await tx.run(
+      `UPDATE teams
+       SET remaining_purse = ?,
+           remaining_slots = ?,
+           remaining_foreign_slots = ?
+       WHERE id = ?`,
+      [newPurse, newSlots, newForeignSlots, team.id]
+    );
+
+    await tx.run(
+      `UPDATE players
+       SET status = 'sold',
+           sold_price = ?,
+           sold_to_team_id = ?
+       WHERE id = ?`,
+      [finalPrice, team.id, player.id]
+    );
+
+    await tx.run(
+      'INSERT INTO bids_transactions (id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [uid(), player.id, team.id, 'SOLD', finalPrice, nowIso()]
+    );
+
+    await tx.run(
+      `UPDATE auction_state
+       SET current_player_id = NULL,
+           current_bid = NULL,
+           highest_bidder_team_id = NULL,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [nowIso()]
+    );
+
+    const remRow = await tx.get(
+      "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+      [state.current_set_id]
+    );
+    const remainingInSet = Number(remRow.cnt);
+
+    if (remainingInSet === 0) {
+      await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [state.current_set_id]);
+    }
+
+    return {
+      event: 'PLAYER_SOLD',
+      payload: {
+        playerId: player.id,
+        playerName: player.name,
+        teamId: team.id,
+        teamName: team.name,
+        teamShortCode: team.short_code,
+        primaryColor: team.primary_color,
+        finalPrice,
+        remainingPurse: newPurse,
+        remainingSlots: newSlots,
+        remainingForeignSlots: newForeignSlots,
+        totalSlots: team.total_slots,
+        foreignSlotLimit: team.foreign_slot_limit,
+        setCompleted: remainingInSet === 0,
+      },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function resetAuction() {
+  return withTx(async (tx) => {
+    await tx.exec('DELETE FROM bids_transactions');
+    const retainedSet = await tx.get("SELECT id FROM sets WHERE name = 'Retained'");
+    if (retainedSet) {
+      await tx.run(
+        "UPDATE players SET set_id = COALESCE(original_set_id, set_id), status = 'available', sold_price = NULL, sold_to_team_id = NULL WHERE set_id != ?",
+        [retainedSet.id]
+      );
+      await tx.exec("DELETE FROM sets WHERE name = 'Unsold Players'");
+      await tx.run("UPDATE sets SET status = 'pending' WHERE id != ?", [retainedSet.id]);
+      await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [retainedSet.id]);
+    } else {
+      await tx.exec(
+        "UPDATE players SET set_id = COALESCE(original_set_id, set_id), status = 'available', sold_price = NULL, sold_to_team_id = NULL"
+      );
+      await tx.exec("DELETE FROM sets WHERE name = 'Unsold Players'");
+      await tx.exec("UPDATE sets SET status = 'pending'");
+    }
+
+    await tx.exec(`
+      UPDATE teams
+      SET remaining_purse = COALESCE(initial_remaining_purse, total_purse),
+          remaining_slots = COALESCE(initial_remaining_slots, total_slots),
+          remaining_foreign_slots = COALESCE(initial_remaining_foreign_slots, foreign_slot_limit)
+    `);
+
+    await tx.run(
+      `UPDATE auction_state
+       SET status = 'setup',
+           current_set_id = NULL,
+           current_player_id = NULL,
+           current_bid = NULL,
+           highest_bidder_team_id = NULL,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [nowIso()]
+    );
+
+    return {
+      event: 'AUCTION_RESET',
+      payload: {},
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+module.exports = {
+  canTeamBid,
+  getFullSnapshot,
+  importSetup,
+  startAuction,
+  drawNextPlayer,
+  advanceSet,
+  switchToSet,
+  submitTeamBid,
+  confirmBid,
+  clearPendingBid,
+  finalizePlayerSale,
+  resetAuction,
+};

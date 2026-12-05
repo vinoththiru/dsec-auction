@@ -1,0 +1,68 @@
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+  }
+
+  _getCtx() {
+    if (this.muted || typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  _tone(freq, duration, type = 'sine', gainVal = 0.14, delay = 0) {
+    const ctx = this._getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  playBid() {
+    this._tone(587.33, 0.09, 'triangle', 0.16, 0);
+    this._tone(880, 0.14, 'sine', 0.14, 0.05);
+  }
+
+  playDraw() {
+    this._tone(392, 0.12, 'sine', 0.1, 0);
+    this._tone(493.88, 0.12, 'sine', 0.11, 0.06);
+    this._tone(587.33, 0.22, 'triangle', 0.12, 0.12);
+  }
+
+  playSold() {
+    // Gavel thud + celebratory major chord
+    this._tone(110, 0.18, 'triangle', 0.28, 0);
+    this._tone(523.25, 0.35, 'triangle', 0.15, 0.08);
+    this._tone(659.25, 0.35, 'triangle', 0.14, 0.14);
+    this._tone(783.99, 0.45, 'sine', 0.16, 0.2);
+    this._tone(1046.5, 0.55, 'sine', 0.14, 0.26);
+  }
+
+  playUnsold() {
+    this._tone(311.13, 0.16, 'sine', 0.12, 0);
+    this._tone(233.08, 0.28, 'sine', 0.12, 0.12);
+  }
+
+  playSetAdvance() {
+    this._tone(440, 0.12, 'triangle', 0.12, 0);
+    this._tone(554.37, 0.12, 'triangle', 0.12, 0.08);
+    this._tone(659.25, 0.24, 'triangle', 0.14, 0.16);
+  }
+}
+
+export const soundFx = new SoundFX();

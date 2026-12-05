@@ -1,0 +1,252 @@
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX } from 'lucide-react';
+import RoleLoginModal from './components/RoleLoginModal';
+import PreAuctionSetup from './components/PreAuctionSetup';
+import LiveAuctionArena from './components/LiveAuctionArena';
+import AuctionSummary from './components/AuctionSummary';
+import SoldHammerOverlay from './components/SoldHammerOverlay';
+import VoiceRoomBar from './components/VoiceRoomBar';
+import { soundFx } from './utils/soundFx';
+
+export default function App() {
+  const [snapshot, setSnapshot] = useState(null);
+  const [connected, setConnected] = useState(false);
+  const [hammerEvent, setHammerEvent] = useState(null);
+  const [showSummary, setShowSummary] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [myPeerId, setMyPeerId] = useState(null);
+  const [voicePeers, setVoicePeers] = useState([]);
+  const wsRef = useRef(null);
+  const voiceSignalRef = useRef(null);
+  const [session, setSession] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('dsec_auction_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleLogin = (sess) => {
+    setSession(sess);
+    sessionStorage.setItem('dsec_auction_session', JSON.stringify(sess));
+  };
+
+  const handleLogout = () => {
+    setSession(null);
+    sessionStorage.removeItem('dsec_auction_session');
+  };
+
+  useEffect(() => {
+    fetch('/api/state')
+      .then((r) => r.json())
+      .then((data) => setSnapshot(data))
+      .catch(() => {});
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    wsRef.current = ws;
+
+    ws.onopen = () => setConnected(true);
+    ws.onclose = () => setConnected(false);
+    ws.onmessage = (msg) => {
+      try {
+        const { event, payload, snapshot: nextSnap } = JSON.parse(msg.data);
+        if (nextSnap) setSnapshot(nextSnap);
+
+        if (event === 'SNAPSHOT') {
+          if (payload?.peerId) setMyPeerId(payload.peerId);
+          if (payload?.peers) setVoicePeers(payload.peers);
+        } else if (event === 'VOICE_PEERS') {
+          setVoicePeers(payload?.peers || []);
+        } else if (event === 'VOICE_SIGNAL') {
+          if (voiceSignalRef.current) voiceSignalRef.current(payload);
+        } else if (event === 'PLAYER_SOLD') {
+          soundFx.playSold();
+          setHammerEvent({ type: 'SOLD', ...payload });
+        } else if (event === 'PLAYER_UNSOLD') {
+          soundFx.playUnsold();
+          setHammerEvent({ type: 'UNSOLD', ...payload });
+        } else if (event === 'PLAYER_DRAWN' || event === 'SET_ADVANCED' || event === 'AUCTION_RESET') {
+          setHammerEvent(null);
+          if (event === 'PLAYER_DRAWN') soundFx.playDraw();
+          if (event === 'SET_ADVANCED') soundFx.playSetAdvance();
+        } else if (event === 'BID_CONFIRMED' || event === 'BID_PENDING') {
+          soundFx.playBid();
+        } else if (event === 'AUCTION_STARTED') {
+          soundFx.playSetAdvance();
+        }
+      } catch {
+        // ignore malformed message
+      }
+    };
+
+    return () => ws.close();
+  }, []);
+
+  const performAction = useCallback(async (url, body = {}) => {
+    setIsSyncing(true);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Action failed');
+      }
+      if (!connected && data.snapshot) {
+        setSnapshot(data.snapshot);
+      }
+      return data;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [connected]);
+
+  if (!snapshot) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-slate-300 text-sm gap-4">
+        <div className="fixed top-0 left-0 right-0 h-1 bg-slate-900 overflow-hidden z-50">
+          <div className="h-full w-1/2 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400 animate-top-progress" />
+        </div>
+        <div className="w-10 h-10 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
+        <div className="font-semibold tracking-wide text-slate-300">Loading DSEC Auction...</div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <RoleLoginModal teams={snapshot.teams} onLogin={handleLogin} />;
+  }
+
+  const { state } = snapshot;
+  const isAuctioneer = session.role === 'auctioneer';
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {isSyncing && (
+        <div className="fixed top-0 left-0 right-0 h-0.5 bg-slate-900 overflow-hidden z-50 pointer-events-none">
+          <div className="h-full w-1/2 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400 animate-top-progress" />
+        </div>
+      )}
+      <SoldHammerOverlay
+        eventInfo={hammerEvent}
+        teams={snapshot.teams}
+        onClose={() => setHammerEvent(null)}
+      />
+
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/90 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-xl font-black tracking-tight text-white">
+              DSEC <span className="text-amber-400">AUCTION</span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-white/10 text-slate-300">
+              {session.role === 'auctioneer'
+                ? 'Auctioneer'
+                : session.role === 'team'
+                ? snapshot.teams.find((t) => t.id === session.teamId)?.short_code || 'Team'
+                : 'Spectator'}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                connected ? 'text-emerald-400' : 'text-rose-400'
+              }`}
+            >
+              {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+              {connected ? 'Live' : 'Offline'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !muted;
+                setMuted(next);
+                soundFx.muted = next;
+              }}
+              title={muted ? 'Unmute Sound FX' : 'Mute Sound FX'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150"
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
+            </button>
+
+            {state.status !== 'setup' && (
+              <button
+                type="button"
+                onClick={() => setShowSummary((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                {showSummary ? 'Back to Arena' : 'Squads & Export'}
+              </button>
+            )}
+
+            {isAuctioneer && state.status !== 'setup' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Reset the entire auction back to setup?')) {
+                    performAction('/api/auction/reset');
+                    setShowSummary(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-xs font-bold text-slate-300"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Switch Role
+            </button>
+          </div>
+        </div>
+        <VoiceRoomBar
+          wsRef={wsRef}
+          myPeerId={myPeerId}
+          voicePeers={voicePeers}
+          session={session}
+          teams={snapshot.teams}
+          onSignalRef={voiceSignalRef}
+        />
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 p-4 md:p-6">
+        {showSummary || state.status === 'completed' ? (
+          <AuctionSummary
+            snapshot={snapshot}
+            isAuctioneer={isAuctioneer}
+            onReset={() => {
+              performAction('/api/auction/reset');
+              setShowSummary(false);
+            }}
+          />
+        ) : state.status === 'setup' ? (
+          isAuctioneer ? (
+            <PreAuctionSetup snapshot={snapshot} onAction={performAction} />
+          ) : (
+            <div className="max-w-lg mx-auto mt-16 text-center p-8 rounded-3xl border border-white/10 bg-slate-900/80">
+              <h2 className="text-xl font-bold text-white">Auction Has Not Started Yet</h2>
+              <p className="text-sm text-slate-400 mt-2">
+                Waiting for the Auctioneer to finish setup and start the auction. This screen will update automatically.
+              </p>
+            </div>
+          )
+        ) : (
+          <LiveAuctionArena snapshot={snapshot} session={session} onAction={performAction} />
+        )}
+      </main>
+    </div>
+  );
+}

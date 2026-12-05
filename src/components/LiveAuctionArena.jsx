@@ -1,0 +1,313 @@
+import React, { useState } from 'react';
+import {
+  Gavel,
+  Shuffle,
+  SkipForward,
+  ArrowRight,
+  Check,
+  X,
+  Ban,
+  AlertCircle,
+} from 'lucide-react';
+import PlayerSpotlightCard from './PlayerSpotlightCard';
+import TeamLedgerGrid from './TeamLedgerGrid';
+import TeamBadge from './TeamBadge';
+import SetPlayersModal from './SetPlayersModal';
+import { formatCr } from '../utils/formatPrice';
+
+function checkEligibility(team, player, state) {
+  if (!state || state.status !== 'live' || !player || state.current_player_id !== player.id) {
+    return { allowed: false, reason: 'No active player on block' };
+  }
+  if (!team) return { allowed: false, reason: 'Invalid team' };
+  if (state.highest_bidder_team_id === team.id) {
+    return { allowed: false, reason: 'You hold the highest bid' };
+  }
+  if (team.remaining_slots <= 0) {
+    return { allowed: false, reason: '0 slots remaining' };
+  }
+  if (player.is_overseas && team.remaining_foreign_slots <= 0) {
+    return { allowed: false, reason: '0 foreign slots remaining' };
+  }
+  const nextBid =
+    state.current_bid == null
+      ? Number(player.base_price)
+      : Number(state.current_bid) + Number(state.bid_increment);
+  if (Number(team.remaining_purse) < nextBid) {
+    return { allowed: false, reason: `Insufficient purse (need ${formatCr(nextBid)})` };
+  }
+  return { allowed: true, nextBid };
+}
+
+export default function LiveAuctionArena({ snapshot, session, onAction }) {
+  const [error, setError] = useState('');
+  const [inFlight, setInFlight] = useState(false);
+  const [selectedSetId, setSelectedSetId] = useState(null);
+
+  const { state, sets, teams, players } = snapshot;
+  const currentSet = sets.find((s) => s.id === state.current_set_id);
+  const currentPlayer = players.find((p) => p.id === state.current_player_id);
+  const pendingTeam = teams.find((t) => t.id === state.pending_bid_team_id);
+
+  const availableInSet = currentSet
+    ? players.filter((p) => p.set_id === currentSet.id && p.status === 'available').length
+    : 0;
+
+  const exec = async (url, body = {}) => {
+    if (inFlight) return;
+    setError('');
+    setInFlight(true);
+    try {
+      await onAction(url, body);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setInFlight(false);
+    }
+  };
+
+  const myTeam = session.role === 'team' ? teams.find((t) => t.id === session.teamId) : null;
+  const myEligibility = myTeam ? checkEligibility(myTeam, currentPlayer, state) : null;
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Set Progression Strip - horizontal scroll on mobile, wrap on desktop */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 bg-slate-900/80 border border-white/10 rounded-2xl p-3 md:p-4">
+        <div className="flex items-center gap-2 overflow-x-auto md:flex-wrap pb-1 md:pb-0">
+          {sets
+            .filter((s) => s.name !== 'Retained')
+            .map((s) => (
+              <button
+                type="button"
+                key={s.id}
+                onClick={() => setSelectedSetId(s.id)}
+                title={`View players in ${s.name}`}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-125 active:scale-95 transition-all duration-150 ${
+                  s.id === state.current_set_id
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                    : s.status === 'completed'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : s.status === 'skipped'
+                    ? 'border-slate-600 bg-slate-800/50 text-slate-400 line-through'
+                    : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {s.name}
+              </button>
+            ))}
+        </div>
+
+        {currentSet && (
+          <div className="text-xs font-semibold text-slate-300">
+            Remaining in {currentSet.name}:{' '}
+            <span className="text-amber-400 font-bold">{availableInSet}</span>
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Main Player Spotlight */}
+      <PlayerSpotlightCard
+        player={currentPlayer}
+        currentSet={currentSet}
+        state={state}
+        teams={teams}
+        isAuctioneer={session.role === 'auctioneer'}
+        availableInSet={availableInSet}
+        onDrawRandom={() => exec('/api/auction/draw')}
+        onAdvanceSet={() => exec('/api/auction/advance-set', { skip: false })}
+      />
+
+      {/* AUCTIONEER CONTROLS */}
+      {session.role === 'auctioneer' && (
+        <div className="rounded-2xl border border-amber-400/25 bg-slate-900/90 p-5 space-y-5">
+          {/* Pending Team Bid Alert */}
+          {pendingTeam && (
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-sky-500/15 border border-sky-400/40">
+              <div className="flex items-center gap-3">
+                <TeamBadge team={pendingTeam} size="sm" />
+                <div>
+                  <div className="text-xs font-bold uppercase text-sky-300">Incoming Team Bid</div>
+                  <div className="text-sm font-bold text-white">
+                    {pendingTeam.name} bids {formatCr(state.pending_bid_amount)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => exec('/api/auction/bid/confirm')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs transition-all duration-150"
+                >
+                  <Check className="w-4 h-4" /> Confirm Bid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exec('/api/auction/bid/clear-pending')}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-xs font-bold transition-all duration-150"
+                >
+                  <X className="w-4 h-4" /> Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Floor / Quick Team Bid Buttons */}
+          {currentPlayer && (
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Record &amp; Confirm Bid for Team
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {teams.map((t) => {
+                  const elig = checkEligibility(t, currentPlayer, state);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      disabled={!elig.allowed}
+                      onClick={() =>
+                        exec('/api/auction/bid/confirm', {
+                          teamId: t.id,
+                          amount: elig.nextBid,
+                        })
+                      }
+                      className="flex items-center gap-2.5 p-2.5 rounded-xl border border-white/10 bg-slate-950/70 hover:border-amber-400/60 hover:bg-slate-900 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed text-left transition-all duration-150"
+                      title={elig.allowed ? `Bid ${formatCr(elig.nextBid)}` : elig.reason}
+                    >
+                      <TeamBadge team={t} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-white truncate">{t.short_code}</div>
+                        <div className="text-[11px] text-emerald-400 font-semibold truncate">
+                          {elig.allowed ? `Bid ${formatCr(elig.nextBid)}` : elig.reason}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Primary Auctioneer Action Dock */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!currentPlayer && availableInSet > 0 && (
+                <button
+                  type="button"
+                  onClick={() => exec('/api/auction/draw')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm transition-all duration-150"
+                >
+                  <Shuffle className="w-4 h-4" /> Draw Random Player
+                </button>
+              )}
+
+              {!currentPlayer && availableInSet === 0 && (
+                <button
+                  type="button"
+                  onClick={() => exec('/api/auction/advance-set', { skip: false })}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-95 text-white font-black text-sm transition-all duration-150"
+                >
+                  <ArrowRight className="w-4 h-4" /> Advance to Next Set
+                </button>
+              )}
+
+              {!currentPlayer && availableInSet > 0 && (
+                <button
+                  type="button"
+                  onClick={() => exec('/api/auction/advance-set', { skip: true })}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs transition-all duration-150"
+                >
+                  <SkipForward className="w-4 h-4" /> Skip Set
+                </button>
+              )}
+            </div>
+
+            {currentPlayer && (
+              <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={!state.highest_bidder_team_id}
+                  onClick={() => exec('/api/auction/finalize')}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-sm disabled:opacity-40 transition-all duration-150"
+                >
+                  <Gavel className="w-4 h-4" /> Mark SOLD
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(state.highest_bidder_team_id)}
+                  onClick={() => exec('/api/auction/finalize')}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-white font-bold text-sm disabled:opacity-40 transition-all duration-150"
+                >
+                  <Ban className="w-4 h-4" /> Mark UNSOLD
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TEAM REPRESENTATIVE BIDDING CONSOLE (sticky on mobile for thumb-friendly bidding) */}
+      {session.role === 'team' && myTeam && (
+        <div className="sticky bottom-3 z-20 md:static rounded-2xl border border-sky-400/40 bg-slate-900/95 backdrop-blur-md p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xl">
+          <div className="flex items-center gap-3">
+            <TeamBadge team={myTeam} size="md" />
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white truncate">{myTeam.name}</div>
+              <div className="text-xs text-slate-300">
+                <span className="text-emerald-400 font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
+                {myTeam.remaining_slots} slots • {myTeam.remaining_foreign_slots} OS
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full sm:w-auto">
+            {state.pending_bid_team_id === myTeam.id ? (
+              <div className="px-5 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-bold text-center">
+                Bid {formatCr(state.pending_bid_amount)} Sent
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!myEligibility?.allowed}
+                onClick={() => exec('/api/auction/bid/submit', { teamId: myTeam.id })}
+                className="w-full sm:w-auto px-7 py-3.5 sm:py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 active:scale-95 text-white font-black text-base sm:text-sm shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150"
+              >
+                {myEligibility?.allowed
+                  ? `Place Bid: ${formatCr(myEligibility.nextBid)}`
+                  : myEligibility?.reason || 'Bidding Unavailable'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Live Team Ledgers */}
+      <TeamLedgerGrid
+        teams={teams}
+        players={players}
+        sets={sets}
+        highlightTeamId={session.teamId}
+      />
+
+      {selectedSetId && (
+        <SetPlayersModal
+          setObj={sets.find((s) => s.id === selectedSetId)}
+          players={players}
+          teams={teams}
+          isAuctioneer={session.role === 'auctioneer'}
+          isCurrentSet={selectedSetId === state.current_set_id}
+          hasActivePlayer={Boolean(state.current_player_id)}
+          onMoveToSet={(setId) => exec('/api/auction/switch-set', { setId })}
+          onClose={() => setSelectedSetId(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,177 @@
+import React, { useState } from 'react';
+import { Shield, Users, Eye, Lock } from 'lucide-react';
+import TeamBadge from './TeamBadge';
+import { formatCr } from '../utils/formatPrice';
+
+export default function RoleLoginModal({ teams, onLogin }) {
+  const [selectedRole, setSelectedRole] = useState('auctioneer');
+  const [selectedTeamId, setSelectedTeamId] = useState(teams[0]?.id || '');
+  const [pin, setPin] = useState('1234');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: selectedRole,
+          teamId: selectedRole === 'team' ? selectedTeamId || teams[0]?.id : undefined,
+          pin: selectedRole === 'spectator' ? undefined : pin,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Authentication failed');
+      onLogin({ role: data.role, teamId: data.teamId || null });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4">
+      <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-900/90 backdrop-blur-xl p-8 shadow-2xl">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-widest uppercase mb-3">
+            IPL-Style Live Player Auction
+          </div>
+          <h1 className="text-4xl font-black tracking-tight text-white">
+            DSEC <span className="text-amber-400">AUCTION</span>
+          </h1>
+          <p className="text-slate-400 text-sm mt-2">Select your role to enter the auction room</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 mb-6">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedRole('auctioneer');
+              setPin('1234');
+              setError('');
+            }}
+            className={`p-3.5 rounded-2xl border text-center transition ${
+              selectedRole === 'auctioneer'
+                ? 'border-amber-400 bg-amber-500/15 text-amber-300'
+                : 'border-white/10 bg-slate-800/60 text-slate-300 hover:border-white/25'
+            }`}
+          >
+            <Shield className="w-5 h-5 mx-auto mb-1.5" />
+            <div className="text-xs font-bold">Auctioneer</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedRole('team');
+              setPin('');
+              setError('');
+              if (!selectedTeamId && teams[0]) setSelectedTeamId(teams[0].id);
+            }}
+            className={`p-3.5 rounded-2xl border text-center transition ${
+              selectedRole === 'team'
+                ? 'border-sky-400 bg-sky-500/15 text-sky-300'
+                : 'border-white/10 bg-slate-800/60 text-slate-300 hover:border-white/25'
+            }`}
+          >
+            <Users className="w-5 h-5 mx-auto mb-1.5" />
+            <div className="text-xs font-bold">Team Rep</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedRole('spectator');
+              setPin('');
+              setError('');
+            }}
+            className={`p-3.5 rounded-2xl border text-center transition ${
+              selectedRole === 'spectator'
+                ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
+                : 'border-white/10 bg-slate-800/60 text-slate-300 hover:border-white/25'
+            }`}
+          >
+            <Eye className="w-5 h-5 mx-auto mb-1.5" />
+            <div className="text-xs font-bold">Spectator</div>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {selectedRole === 'team' && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                Select Franchise Team
+              </label>
+              {teams.length === 0 ? (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-xs">
+                  No teams configured yet. Ask the Auctioneer to upload team data first.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto pr-1">
+                  {teams.map((t) => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      onClick={() => setSelectedTeamId(t.id)}
+                      className={`flex items-center gap-3 p-2.5 rounded-xl border text-left transition ${
+                        (selectedTeamId || teams[0]?.id) === t.id
+                          ? 'border-sky-400 bg-sky-500/15'
+                          : 'border-white/10 bg-slate-800/60 hover:bg-slate-800'
+                      }`}
+                    >
+                      <TeamBadge team={t} size="sm" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-bold text-white truncate">{t.name}</div>
+                        <div className="text-[11px] text-slate-400">
+                          Purse: {formatCr(t.remaining_purse)} • Slots: {t.remaining_slots}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedRole !== 'spectator' && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                {selectedRole === 'auctioneer' ? 'Admin PIN (default: 1234)' : 'Team Access PIN'}
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="Enter PIN"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-medium">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading || (selectedRole === 'team' && teams.length === 0)}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black tracking-wide text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50 transition"
+          >
+            {loading ? 'Verifying...' : 'Enter Auction Room'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

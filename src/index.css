@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@keyframes gavel-slam {
+  0% {
+    transform: scale(2.2) rotate(-20deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.94) rotate(3deg);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.04) rotate(-1.5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bid-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes overlay-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes top-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-gavel-slam {
+  animation: gavel-slam 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 1.15s ease-out infinite;
+}
+
+.animate-card-enter {
+  animation: card-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bid-pop {
+  animation: bid-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-overlay-fade {
+  animation: overlay-fade 0.2s ease-out forwards;
+}
+
+.animate-top-progress {
+  animation: top-progress 1.1s ease-in-out infinite;
+}

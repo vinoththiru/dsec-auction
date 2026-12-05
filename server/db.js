@@ -1,0 +1,199 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+const USE_PG = Boolean(process.env.DATABASE_URL);
+
+function toPgParams(sql) {
+  let idx = 0;
+  return sql.replace(/\?/g, () => `$${++idx}`);
+}
+
+let pgPool = null;
+let sqliteDb = null;
+
+if (USE_PG) {
+  const { Pool } = require('pg');
+  pgPool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
+  });
+} else {
+  const { DatabaseSync } = require('node:sqlite');
+  const DATA_DIR = path.join(__dirname, '..', 'data');
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const DB_PATH = process.env.DSEC_DB_PATH || path.join(DATA_DIR, 'auction.db');
+  sqliteDb = new DatabaseSync(DB_PATH);
+  sqliteDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+}
+
+function makeClient(pgClient) {
+  if (USE_PG) {
+    return {
+      async get(sql, params = []) {
+        const res = await pgClient.query(toPgParams(sql), params);
+        return res.rows[0] || undefined;
+      },
+      async all(sql, params = []) {
+        const res = await pgClient.query(toPgParams(sql), params);
+        return res.rows;
+      },
+      async run(sql, params = []) {
+        return pgClient.query(toPgParams(sql), params);
+      },
+      async exec(sql) {
+        return pgClient.query(sql);
+      },
+    };
+  }
+
+  return {
+    async get(sql, params = []) {
+      return sqliteDb.prepare(sql).get(...params);
+    },
+    async all(sql, params = []) {
+      return sqliteDb.prepare(sql).all(...params);
+    },
+    async run(sql, params = []) {
+      return sqliteDb.prepare(sql).run(...params);
+    },
+    async exec(sql) {
+      return sqliteDb.exec(sql);
+    },
+  };
+}
+
+const db = makeClient(pgPool);
+
+async function withTx(fn) {
+  if (USE_PG) {
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await fn(makeClient(client));
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  } else {
+    sqliteDb.exec('BEGIN IMMEDIATE');
+    try {
+      const result = await fn(db);
+      sqliteDb.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try {
+        sqliteDb.exec('ROLLBACK');
+      } catch (_) {}
+      throw err;
+    }
+  }
+}
+
+async function initDb() {
+  const numType = USE_PG ? 'DOUBLE PRECISION' : 'REAL';
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS sets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'
+    );
+
+    CREATE TABLE IF NOT EXISTS teams (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      short_code TEXT NOT NULL,
+      primary_color TEXT NOT NULL DEFAULT '#1e40af',
+      secondary_color TEXT NOT NULL DEFAULT '#f59e0b',
+      logo_url TEXT,
+      total_purse ${numType} NOT NULL,
+      remaining_purse ${numType} NOT NULL,
+      initial_remaining_purse ${numType},
+      total_slots INTEGER NOT NULL,
+      remaining_slots INTEGER NOT NULL,
+      initial_remaining_slots INTEGER,
+      foreign_slot_limit INTEGER NOT NULL,
+      remaining_foreign_slots INTEGER NOT NULL,
+      initial_remaining_foreign_slots INTEGER,
+      access_pin TEXT NOT NULL DEFAULT '0000'
+    );
+
+    CREATE TABLE IF NOT EXISTS players (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      set_id TEXT NOT NULL REFERENCES sets(id),
+      original_set_id TEXT,
+      role TEXT NOT NULL,
+      base_price ${numType} NOT NULL,
+      nationality TEXT NOT NULL,
+      is_overseas INTEGER NOT NULL DEFAULT 0,
+      photo_url TEXT,
+      stats_json TEXT,
+      status TEXT NOT NULL DEFAULT 'available',
+      sold_price ${numType},
+      sold_to_team_id TEXT REFERENCES teams(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS auction_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      status TEXT NOT NULL DEFAULT 'setup',
+      current_set_id TEXT,
+      current_player_id TEXT,
+      current_bid ${numType},
+      highest_bidder_team_id TEXT,
+      pending_bid_team_id TEXT,
+      pending_bid_amount ${numType},
+      bid_increment ${numType} NOT NULL DEFAULT 25,
+      admin_pin TEXT NOT NULL DEFAULT '1234',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bids_transactions (
+      id TEXT PRIMARY KEY,
+      player_id TEXT NOT NULL,
+      team_id TEXT,
+      action TEXT NOT NULL,
+      amount ${numType} NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  if (!USE_PG) {
+    // Safe migrations for existing local SQLite files
+    const teamCols = (await db.all('PRAGMA table_info(teams)')).map((c) => c.name);
+    if (!teamCols.includes('initial_remaining_purse')) {
+      await db.exec('ALTER TABLE teams ADD COLUMN initial_remaining_purse REAL');
+      await db.exec('ALTER TABLE teams ADD COLUMN initial_remaining_slots INTEGER');
+      await db.exec('ALTER TABLE teams ADD COLUMN initial_remaining_foreign_slots INTEGER');
+      await db.exec(`
+        UPDATE teams
+        SET initial_remaining_purse = remaining_purse,
+            initial_remaining_slots = remaining_slots,
+            initial_remaining_foreign_slots = remaining_foreign_slots
+      `);
+    }
+    const playerCols = (await db.all('PRAGMA table_info(players)')).map((c) => c.name);
+    if (!playerCols.includes('original_set_id')) {
+      await db.exec('ALTER TABLE players ADD COLUMN original_set_id TEXT');
+      await db.exec('UPDATE players SET original_set_id = set_id');
+    }
+  }
+
+  const existingState = await db.get('SELECT id FROM auction_state WHERE id = 1');
+  if (!existingState) {
+    await db.run(
+      `INSERT INTO auction_state (id, status, bid_increment, admin_pin, updated_at)
+       VALUES (1, 'setup', 25, '1234', ?)`,
+      [new Date().toISOString()]
+    );
+  }
+}
+
+module.exports = { db, withTx, initDb, USE_PG };
