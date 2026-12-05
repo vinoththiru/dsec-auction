@@ -1,7 +1,7 @@
 const TEAM_BID_AUDIO = {
-  DC: '/audio/dc-bid.mp3',
-  MI: '/audio/mi-bid.mp3',
-  SRH: '/audio/srh-bid.mp3',
+  DC: { src: '/audio/dc-bid.mp3' },
+  MI: { src: '/audio/mi-bid.mp3', maxDurationMs: 1500 },
+  SRH: { src: '/audio/srh-bid.mp3' },
 };
 
 class SoundFX {
@@ -45,12 +45,22 @@ class SoundFX {
     if (customClip) {
       if (this.muted || typeof window === 'undefined') return;
       try {
-        const audio = new Audio(customClip);
+        const audio = new Audio(customClip.src);
         audio.volume = 0.95;
-        audio.play().catch(() => {
-          this._tone(587.33, 0.09, 'triangle', 0.16, 0);
-          this._tone(880, 0.14, 'sine', 0.14, 0.05);
-        });
+        audio
+          .play()
+          .then(() => {
+            if (customClip.maxDurationMs) {
+              setTimeout(() => {
+                audio.pause();
+                audio.currentTime = 0;
+              }, customClip.maxDurationMs);
+            }
+          })
+          .catch(() => {
+            this._tone(587.33, 0.09, 'triangle', 0.16, 0);
+            this._tone(880, 0.14, 'sine', 0.14, 0.05);
+          });
         return;
       } catch {
         // fallback below
