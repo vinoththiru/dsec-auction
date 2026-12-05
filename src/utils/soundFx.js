@@ -1,6 +1,7 @@
 const TEAM_BID_AUDIO = {
   DC: '/audio/dc-bid.mp3',
   MI: '/audio/mi-bid.mp3',
+  SRH: '/audio/srh-bid.mp3',
 };
 
 class SoundFX {
