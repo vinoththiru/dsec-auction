@@ -54,8 +54,18 @@ class SoundFX {
   }
 
   playUnsold() {
-    this._tone(311.13, 0.16, 'sine', 0.12, 0);
-    this._tone(233.08, 0.28, 'sine', 0.12, 0.12);
+    if (this.muted || typeof window === 'undefined') return;
+    try {
+      const audio = new Audio('/audio/player-unsold.mp3');
+      audio.volume = 0.95;
+      audio.play().catch(() => {
+        this._tone(311.13, 0.16, 'sine', 0.12, 0);
+        this._tone(233.08, 0.28, 'sine', 0.12, 0.12);
+      });
+    } catch {
+      this._tone(311.13, 0.16, 'sine', 0.12, 0);
+      this._tone(233.08, 0.28, 'sine', 0.12, 0.12);
+    }
   }
 
   playSetAdvance() {
