@@ -82,7 +82,10 @@ export default function PlayerSpotlightCard({
   const [imgFailed, setImgFailed] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(null);
 
-  const totalTimerSec = Math.min(60, Math.max(45, Number(state?.timer_seconds) || 45));
+  const totalTimerSec = Math.min(
+    60,
+    Math.max(45, state?.timer_seconds != null ? Number(state.timer_seconds) : 60)
+  );
 
   useEffect(() => {
     if (!player || !state?.bid_deadline) {
@@ -225,7 +228,7 @@ export default function PlayerSpotlightCard({
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="inline-flex items-center gap-1.5 text-slate-300">
                   <Clock className={`w-3.5 h-3.5 ${secondsLeft <= 8 ? 'text-rose-400 animate-pulse' : 'text-amber-400'}`} />
-                  {state.highest_bidder_team_id ? 'Fair Bid Timer' : 'Auto-Unsold Countdown'}
+                  {state.highest_bidder_team_id ? 'Auto-Sold Countdown' : 'Auto-Unsold Countdown'}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-md font-black ${

@@ -356,7 +356,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               <span className="text-slate-400 font-semibold">Fair Time:</span>
               {[0, 45, 50, 55, 60].map((sec) => {
                 const currentTimer =
-                  state.timer_seconds != null ? Number(state.timer_seconds) : 45;
+                  state.timer_seconds != null ? Number(state.timer_seconds) : 60;
                 const active = currentTimer === sec;
                 return (
                   <button

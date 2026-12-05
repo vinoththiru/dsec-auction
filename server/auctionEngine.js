@@ -274,7 +274,7 @@ async function drawNextPlayerInternal(tx) {
   }
 
   const chosen = available[Math.floor(Math.random() * available.length)];
-  const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 45;
+  const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 60;
   const deadline =
     rawTimer === 0
       ? null
@@ -380,7 +380,7 @@ async function drawSpecificPlayer(playerId) {
       await tx.run('UPDATE sets SET status = ? WHERE id = ?', [curStatus, state.current_set_id]);
     }
 
-    const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 45;
+    const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 60;
     const deadline =
       rawTimer === 0
         ? null
@@ -579,7 +579,7 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
       throw new Error(`Insufficient purse for ${team.name} after slot reserve.`);
     }
 
-    const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 45;
+    const rawTimer = state.timer_seconds != null ? Number(state.timer_seconds) : 60;
     const deadline =
       rawTimer === 0
         ? null
@@ -926,7 +926,7 @@ async function getRecentChatMessages() {
 
 async function setTimerSeconds(seconds) {
   const num = Number(seconds);
-  const clamped = num === 0 ? 0 : Math.min(60, Math.max(45, Math.round(num || 45)));
+  const clamped = num === 0 ? 0 : Math.min(60, Math.max(45, Math.round(num || 60)));
   return withTx(async (tx) => {
     const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
     const nextDeadline =
@@ -955,7 +955,6 @@ async function checkAutoUnsold() {
     !state ||
     state.status !== 'live' ||
     !state.current_player_id ||
-    state.highest_bidder_team_id ||
     Number(state.timer_seconds) === 0 ||
     !state.bid_deadline
   ) {

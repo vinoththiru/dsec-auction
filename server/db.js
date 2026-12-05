@@ -158,7 +158,7 @@ async function initDb() {
       pending_bid_team_id TEXT,
       pending_bid_amount ${numType},
       bid_increment ${numType} NOT NULL DEFAULT 25,
-      timer_seconds INTEGER NOT NULL DEFAULT 45,
+      timer_seconds INTEGER NOT NULL DEFAULT 60,
       bid_deadline TEXT,
       admin_pin TEXT NOT NULL DEFAULT '8689',
       spectator_pin TEXT NOT NULL DEFAULT '5555',
@@ -186,7 +186,7 @@ async function initDb() {
 
   if (USE_PG) {
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS spectator_pin TEXT NOT NULL DEFAULT '5555'");
-    await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS timer_seconds INTEGER NOT NULL DEFAULT 45");
+    await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS timer_seconds INTEGER NOT NULL DEFAULT 60");
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS bid_deadline TEXT");
   } else {
     // Safe migrations for existing local SQLite files
@@ -195,7 +195,7 @@ async function initDb() {
       await db.exec("ALTER TABLE auction_state ADD COLUMN spectator_pin TEXT NOT NULL DEFAULT '5555'");
     }
     if (!stateCols.includes('timer_seconds')) {
-      await db.exec('ALTER TABLE auction_state ADD COLUMN timer_seconds INTEGER NOT NULL DEFAULT 45');
+      await db.exec('ALTER TABLE auction_state ADD COLUMN timer_seconds INTEGER NOT NULL DEFAULT 60');
     }
     if (!stateCols.includes('bid_deadline')) {
       await db.exec('ALTER TABLE auction_state ADD COLUMN bid_deadline TEXT');
@@ -228,6 +228,7 @@ async function initDb() {
     );
   } else {
     await db.run("UPDATE auction_state SET admin_pin = '8689' WHERE id = 1 AND admin_pin = '1234'");
+    await db.run("UPDATE auction_state SET timer_seconds = 60 WHERE id = 1 AND timer_seconds = 45");
   }
 }
 
