@@ -1,3 +1,8 @@
+const TEAM_BID_AUDIO = {
+  DC: '/audio/dc-bid.mp3',
+  MI: '/audio/mi-bid.mp3',
+};
+
 class SoundFX {
   constructor() {
     this.ctx = null;
@@ -34,10 +39,12 @@ class SoundFX {
   }
 
   playBid(teamShortCode) {
-    if (String(teamShortCode || '').toUpperCase() === 'DC') {
+    const code = String(teamShortCode || '').toUpperCase();
+    const customClip = TEAM_BID_AUDIO[code];
+    if (customClip) {
       if (this.muted || typeof window === 'undefined') return;
       try {
-        const audio = new Audio('/audio/dc-bid.mp3');
+        const audio = new Audio(customClip);
         audio.volume = 0.95;
         audio.play().catch(() => {
           this._tone(587.33, 0.09, 'triangle', 0.16, 0);
