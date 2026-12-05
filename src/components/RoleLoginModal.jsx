@@ -41,6 +41,7 @@ export default function RoleLoginModal({ teams, onLogin }) {
         role: data.role,
         teamId: data.teamId || null,
         memberSlot: data.memberSlot || null,
+        token: data.token,
         clientId,
       });
     } catch (err) {

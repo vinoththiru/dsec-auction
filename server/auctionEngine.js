@@ -13,6 +13,8 @@ function getIncrement(_currentBid, defaultIncrement = 25) {
   return defaultIncrement;
 }
 
+const MIN_RESERVE_PER_SLOT = 30; // ₹ 0.30 Cr minimum reserve per remaining empty slot
+
 function canTeamBid(team, player, state) {
   if (!state || state.status !== 'live' || !player || state.current_player_id !== player.id) {
     return { allowed: false, reason: 'No active player on the block' };
@@ -35,8 +37,17 @@ function canTeamBid(team, player, state) {
       ? Number(player.base_price)
       : Number(state.current_bid) + getIncrement(Number(state.current_bid), Number(state.bid_increment));
 
+  const minReserve = Math.max(0, (Number(team.remaining_slots) - 1) * MIN_RESERVE_PER_SLOT);
+  const maxAllowedBid = Number(team.remaining_purse) - minReserve;
+
   if (Number(team.remaining_purse) < nextBid) {
-    return { allowed: false, reason: `Insufficient purse (need ${nextBid})` };
+    return { allowed: false, reason: `Insufficient purse (need ₹${(nextBid / 100).toFixed(2)} Cr)` };
+  }
+  if (nextBid > maxAllowedBid) {
+    return {
+      allowed: false,
+      reason: `Must reserve ₹${(minReserve / 100).toFixed(2)} Cr for remaining slot(s)`,
+    };
   }
 
   return { allowed: true, nextBid };
@@ -245,7 +256,7 @@ async function importSetup({ players, teams, retainedPlayers = [], bidIncrement 
 }
 
 async function drawNextPlayerInternal(tx) {
-  const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+  const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
   if (!state.current_set_id) {
     throw new Error('No active set selected.');
   }
@@ -348,7 +359,7 @@ async function getOrCreateUnsoldSet(tx) {
 
 async function advanceSet({ skip = false } = {}) {
   return withTx(async (tx) => {
-    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
     if (state.status !== 'live') {
       throw new Error('Auction is not live.');
     }
@@ -419,7 +430,7 @@ async function advanceSet({ skip = false } = {}) {
 
 async function switchToSet(targetSetId) {
   return withTx(async (tx) => {
-    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
     if (state.status !== 'live') {
       throw new Error('Auction is not live.');
     }
@@ -463,34 +474,41 @@ async function switchToSet(targetSetId) {
   });
 }
 
-async function submitTeamBid(teamId) {
-  return confirmBid({ teamId });
+async function submitTeamBid(teamId, expectedAmount) {
+  return confirmBid({ teamId, expectedAmount });
 }
 
-async function confirmBid({ teamId, amount } = {}) {
+async function confirmBid({ teamId, amount, expectedAmount } = {}) {
   return withTx(async (tx) => {
-    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
     const targetTeamId = teamId || state.pending_bid_team_id;
     if (!targetTeamId) {
       throw new Error('No pending or selected team bid to confirm.');
     }
 
     const player = state.current_player_id
-      ? await tx.get('SELECT * FROM players WHERE id = ?', [state.current_player_id])
+      ? await tx.getForUpdate('SELECT * FROM players WHERE id = ?', [state.current_player_id])
       : null;
-    const team = await tx.get('SELECT * FROM teams WHERE id = ?', [targetTeamId]);
+    const team = await tx.getForUpdate('SELECT * FROM teams WHERE id = ?', [targetTeamId]);
 
     const check = canTeamBid(team, player, state);
     if (!check.allowed) {
       throw new Error(check.reason);
     }
 
+    if (expectedAmount != null && Number(expectedAmount) !== Number(check.nextBid)) {
+      throw new Error(
+        `Bid already updated to ₹ ${(check.nextBid / 100).toFixed(2)} Cr — click again to bid`
+      );
+    }
+
     const finalAmount = amount != null ? Number(amount) : state.pending_bid_amount || check.nextBid;
     if (finalAmount < check.nextBid) {
       throw new Error(`Confirmed bid must be at least ${check.nextBid}.`);
     }
-    if (Number(team.remaining_purse) < finalAmount) {
-      throw new Error(`Insufficient purse for ${team.name}.`);
+    const minReserve = Math.max(0, (Number(team.remaining_slots) - 1) * MIN_RESERVE_PER_SLOT);
+    if (Number(team.remaining_purse) - minReserve < finalAmount) {
+      throw new Error(`Insufficient purse for ${team.name} after slot reserve.`);
     }
 
     await tx.run(
@@ -533,7 +551,7 @@ async function clearPendingBid() {
 
 async function finalizePlayerSale() {
   return withTx(async (tx) => {
-    const state = await tx.get('SELECT * FROM auction_state WHERE id = 1');
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
     if (state.status !== 'live' || !state.current_player_id) {
       throw new Error('No active player on the block.');
     }
@@ -679,6 +697,144 @@ async function finalizePlayerSale() {
   });
 }
 
+async function undoLastAction() {
+  return withTx(async (tx) => {
+    const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
+    if (state.status !== 'live' && state.status !== 'completed') {
+      throw new Error('Nothing to undo.');
+    }
+
+    // Case 1: Active player on the block -> undo latest BID for this player
+    if (state.current_player_id) {
+      const latestBid = await tx.get(
+        "SELECT * FROM bids_transactions WHERE player_id = ? AND action = 'BID' ORDER BY created_at DESC LIMIT 1",
+        [state.current_player_id]
+      );
+      if (!latestBid) {
+        throw new Error('No bids to undo for the current player.');
+      }
+
+      await tx.run('DELETE FROM bids_transactions WHERE id = ?', [latestBid.id]);
+
+      const prevBid = await tx.get(
+        "SELECT * FROM bids_transactions WHERE player_id = ? AND action = 'BID' ORDER BY created_at DESC LIMIT 1",
+        [state.current_player_id]
+      );
+
+      await tx.run(
+        `UPDATE auction_state
+         SET current_bid = ?,
+             highest_bidder_team_id = ?,
+             pending_bid_team_id = NULL,
+             pending_bid_amount = NULL,
+             updated_at = ?
+         WHERE id = 1`,
+        [prevBid ? Number(prevBid.amount) : null, prevBid ? prevBid.team_id : null, nowIso()]
+      );
+
+      return {
+        event: 'ACTION_UNDONE',
+        payload: { undone: 'BID' },
+        snapshot: await getFullSnapshot(tx),
+      };
+    }
+
+    // Case 2: No player on block -> undo latest SOLD or UNSOLD
+    const latestFinalize = await tx.get(
+      "SELECT * FROM bids_transactions WHERE action IN ('SOLD', 'UNSOLD') ORDER BY created_at DESC LIMIT 1"
+    );
+    if (!latestFinalize) {
+      throw new Error('No recent sale or unsold action to undo.');
+    }
+
+    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ?', [latestFinalize.player_id]);
+    if (!player) {
+      throw new Error('Player record not found for undo.');
+    }
+
+    if (latestFinalize.action === 'SOLD') {
+      const team = await tx.getForUpdate('SELECT * FROM teams WHERE id = ?', [latestFinalize.team_id]);
+      if (team) {
+        await tx.run(
+          `UPDATE teams
+           SET remaining_purse = remaining_purse + ?,
+               remaining_slots = remaining_slots + 1,
+               remaining_foreign_slots = remaining_foreign_slots + ?
+           WHERE id = ?`,
+          [Number(latestFinalize.amount), player.is_overseas ? 1 : 0, team.id]
+        );
+      }
+    }
+
+    const restoreSetId = player.original_set_id || player.set_id;
+    await tx.run(
+      "UPDATE players SET set_id = ?, status = 'on_block', sold_price = NULL, sold_to_team_id = NULL WHERE id = ?",
+      [restoreSetId, player.id]
+    );
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [restoreSetId]);
+    await tx.run('DELETE FROM bids_transactions WHERE id = ?', [latestFinalize.id]);
+
+    const prevBid = await tx.get(
+      "SELECT * FROM bids_transactions WHERE player_id = ? AND action = 'BID' ORDER BY created_at DESC LIMIT 1",
+      [player.id]
+    );
+
+    await tx.run(
+      `UPDATE auction_state
+       SET status = 'live',
+           current_set_id = ?,
+           current_player_id = ?,
+           current_bid = ?,
+           highest_bidder_team_id = ?,
+           pending_bid_team_id = NULL,
+           pending_bid_amount = NULL,
+           updated_at = ?
+       WHERE id = 1`,
+      [
+        restoreSetId,
+        player.id,
+        prevBid ? Number(prevBid.amount) : null,
+        prevBid ? prevBid.team_id : null,
+        nowIso(),
+      ]
+    );
+
+    return {
+      event: 'ACTION_UNDONE',
+      payload: { undone: latestFinalize.action, playerName: player.name },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function saveChatMessage({ senderLabel, senderRole, senderColor, text }) {
+  const msg = {
+    id: uid(),
+    senderLabel: String(senderLabel || 'Participant').slice(0, 40),
+    senderRole: String(senderRole || 'spectator'),
+    senderColor: String(senderColor || '#64748b'),
+    text: String(text || '').trim().slice(0, 300),
+    createdAt: nowIso(),
+  };
+  await db.run(
+    'INSERT INTO chat_messages (id, sender_label, sender_role, sender_color, text, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [msg.id, msg.senderLabel, msg.senderRole, msg.senderColor, msg.text, msg.createdAt]
+  );
+  return msg;
+}
+
+async function getRecentChatMessages() {
+  const rows = await db.all('SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT 100');
+  return rows.reverse().map((r) => ({
+    id: r.id,
+    senderLabel: r.sender_label,
+    senderRole: r.sender_role,
+    senderColor: r.sender_color,
+    text: r.text,
+    createdAt: r.created_at,
+  }));
+}
+
 async function resetAuction() {
   return withTx(async (tx) => {
     await tx.exec('DELETE FROM bids_transactions');
@@ -740,5 +896,8 @@ module.exports = {
   confirmBid,
   clearPendingBid,
   finalizePlayerSale,
+  undoLastAction,
+  saveChatMessage,
+  getRecentChatMessages,
   resetAuction,
 };

@@ -2,7 +2,19 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Mic, MicOff, Headphones, HeadphoneOff, PhoneCall, PhoneOff, Volume2 } from 'lucide-react';
 
 const ICE_CONFIG = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    ...(import.meta.env.VITE_TURN_URL
+      ? [
+          {
+            urls: import.meta.env.VITE_TURN_URL,
+            username: import.meta.env.VITE_TURN_USERNAME || undefined,
+            credential: import.meta.env.VITE_TURN_CREDENTIAL || undefined,
+          },
+        ]
+      : []),
+  ],
 };
 
 export default function VoiceRoomBar({

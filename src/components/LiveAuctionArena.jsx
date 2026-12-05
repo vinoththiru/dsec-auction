@@ -8,6 +8,7 @@ import {
   X,
   Ban,
   AlertCircle,
+  Undo2,
 } from 'lucide-react';
 import PlayerSpotlightCard from './PlayerSpotlightCard';
 import TeamLedgerGrid from './TeamLedgerGrid';
@@ -33,8 +34,14 @@ function checkEligibility(team, player, state) {
     state.current_bid == null
       ? Number(player.base_price)
       : Number(state.current_bid) + Number(state.bid_increment);
+  const minReserve = Math.max(0, (Number(team.remaining_slots) - 1) * 30);
+  const maxAllowedBid = Number(team.remaining_purse) - minReserve;
+
   if (Number(team.remaining_purse) < nextBid) {
     return { allowed: false, reason: `Insufficient purse (need ${formatCr(nextBid)})` };
+  }
+  if (nextBid > maxAllowedBid) {
+    return { allowed: false, reason: `Reserve ${formatCr(minReserve)} for slots` };
   }
   return { allowed: true, nextBid };
 }
@@ -176,6 +183,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                         exec('/api/auction/bid/confirm', {
                           teamId: t.id,
                           amount: elig.nextBid,
+                          expectedAmount: elig.nextBid,
                         })
                       }
                       className="flex items-center gap-2.5 p-2.5 rounded-xl border border-white/10 bg-slate-950/70 hover:border-amber-400/60 hover:bg-slate-900 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed text-left transition-all duration-150"
@@ -227,6 +235,15 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                   <SkipForward className="w-4 h-4" /> Skip Set
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => exec('/api/auction/undo')}
+                title="Undo last bid or last sale"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 active:scale-95 text-slate-300 font-bold text-xs transition-all duration-150"
+              >
+                <Undo2 className="w-4 h-4" /> Undo
+              </button>
             </div>
 
             {currentPlayer && (
@@ -276,7 +293,12 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               <button
                 type="button"
                 disabled={!myEligibility?.allowed}
-                onClick={() => exec('/api/auction/bid/submit', { teamId: myTeam.id })}
+                onClick={() =>
+                  exec('/api/auction/bid/submit', {
+                    teamId: myTeam.id,
+                    expectedAmount: myEligibility?.nextBid,
+                  })
+                }
                 className="w-full sm:w-auto px-7 py-3.5 sm:py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 active:scale-95 text-white font-black text-base sm:text-sm shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150"
               >
                 {myEligibility?.allowed

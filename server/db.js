@@ -35,6 +35,10 @@ function makeClient(pgClient) {
         const res = await pgClient.query(toPgParams(sql), params);
         return res.rows[0] || undefined;
       },
+      async getForUpdate(sql, params = []) {
+        const res = await pgClient.query(toPgParams(`${sql} FOR UPDATE`), params);
+        return res.rows[0] || undefined;
+      },
       async all(sql, params = []) {
         const res = await pgClient.query(toPgParams(sql), params);
         return res.rows;
@@ -50,6 +54,9 @@ function makeClient(pgClient) {
 
   return {
     async get(sql, params = []) {
+      return sqliteDb.prepare(sql).get(...params);
+    },
+    async getForUpdate(sql, params = []) {
       return sqliteDb.prepare(sql).get(...params);
     },
     async all(sql, params = []) {
@@ -162,6 +169,15 @@ async function initDb() {
       team_id TEXT,
       action TEXT NOT NULL,
       amount ${numType} NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id TEXT PRIMARY KEY,
+      sender_label TEXT NOT NULL,
+      sender_role TEXT NOT NULL,
+      sender_color TEXT NOT NULL,
+      text TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
   `);

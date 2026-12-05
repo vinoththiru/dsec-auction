@@ -45,11 +45,24 @@ const engine = require('./auctionEngine');
   // 3. Mumbai Mavericks has 0 foreign slots -> must be blocked from bidding on Player A
   await assert.rejects(() => engine.submitTeamBid(mm.id), /0 foreign slots remaining/);
 
-  // 4. Chennai Chargers submits bid -> automatically updates live rate & highest bidder
-  const bidRes = await engine.submitTeamBid(cc.id);
+  // 4. Simultaneous bid protection: stale expectedAmount must be rejected
+  await assert.rejects(
+    () => engine.submitTeamBid(cc.id, 999),
+    /Bid already updated/
+  );
+
+  // Chennai Chargers submits bid at expectedAmount=100 -> updates live rate
+  const bidRes = await engine.submitTeamBid(cc.id, 100);
   assert.equal(bidRes.event, 'BID_CONFIRMED');
   assert.equal(bidRes.snapshot.state.highest_bidder_team_id, cc.id);
   assert.equal(bidRes.snapshot.state.current_bid, 100);
+
+  // Undo that bid -> restores current_bid to null, then re-bid 100
+  const undoneBid = await engine.undoLastAction();
+  assert.equal(undoneBid.snapshot.state.current_bid, null);
+  assert.equal(undoneBid.snapshot.state.highest_bidder_team_id, null);
+
+  await engine.submitTeamBid(cc.id, 100);
 
   const sold = await engine.finalizePlayerSale();
   assert.equal(sold.event, 'PLAYER_SOLD');
@@ -57,6 +70,17 @@ const engine = require('./auctionEngine');
   assert.equal(ccAfter.remaining_purse, 400);
   assert.equal(ccAfter.remaining_slots, 1);
   assert.equal(ccAfter.remaining_foreign_slots, 0);
+
+  // Undo that SOLD -> refunds CC purse/slots/foreign_slots and puts Player A back on block
+  const undoneSale = await engine.undoLastAction();
+  const ccRefunded = undoneSale.snapshot.teams.find((t) => t.id === cc.id);
+  assert.equal(ccRefunded.remaining_purse, 500);
+  assert.equal(ccRefunded.remaining_slots, 2);
+  assert.equal(ccRefunded.remaining_foreign_slots, 1);
+  assert.equal(undoneSale.snapshot.state.current_player_id, activePlayer.id);
+
+  // Re-finalize SOLD so set completes cleanly
+  await engine.finalizePlayerSale();
 
   const eliteSet = sold.snapshot.sets.find((s) => s.name === 'Elite Set');
   assert.equal(eliteSet.status, 'completed');

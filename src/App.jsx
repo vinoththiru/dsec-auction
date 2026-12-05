@@ -100,12 +100,20 @@ export default function App() {
   const performAction = useCallback(async (url, body = {}) => {
     setIsSyncing(true);
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (session?.token) {
+        headers.Authorization = `Bearer ${session.token}`;
+      }
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(body),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        handleLogout();
+        throw new Error(data.error || 'Session expired. Please log in again.');
+      }
       if (!res.ok) {
         throw new Error(data.error || 'Action failed');
       }
@@ -116,7 +124,7 @@ export default function App() {
     } finally {
       setIsSyncing(false);
     }
-  }, [connected]);
+  }, [connected, session]);
 
   useEffect(() => {
     if (connected && wsRef.current?.readyState === 1 && session?.role === 'team' && session?.teamId && session?.clientId) {

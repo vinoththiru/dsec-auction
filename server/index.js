@@ -16,7 +16,52 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 const voicePeers = new Map(); // peerId -> { ws, info }
 const teamSessions = new Map(); // teamId -> Map<clientId, { slot, ws, disconnectedAt }>
-const chatHistory = []; // latest 100 messages
+
+const AUTH_SECRET =
+  process.env.AUTH_SECRET ||
+  crypto
+    .createHash('sha256')
+    .update(process.env.DATABASE_URL || 'dsec-auction-local-secret-v1')
+    .digest('hex');
+
+function signToken(payload) {
+  const data = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 24 * 3600 * 1000 })).toString(
+    'base64url'
+  );
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [data, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (parsed.exp && Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const auth = verifyToken(token);
+    if (!auth) {
+      return res.status(401).json({ error: 'Authentication required. Please log in again.' });
+    }
+    if (!allowedRoles.includes(auth.role)) {
+      return res.status(403).json({ error: 'Forbidden: insufficient role permissions.' });
+    }
+    req.auth = auth;
+    next();
+  };
+}
 
 function pruneTeamSessions(teamId) {
   const map = teamSessions.get(teamId);
@@ -55,11 +100,12 @@ wss.on('connection', async (ws) => {
 
   try {
     const snapshot = await engine.getFullSnapshot();
+    const chatMessages = await engine.getRecentChatMessages();
     const peers = Array.from(voicePeers.values()).map((p) => p.info);
     ws.send(
       JSON.stringify({
         event: 'SNAPSHOT',
-        payload: { peerId, peers, chatMessages: chatHistory },
+        payload: { peerId, peers, chatMessages },
         snapshot,
       })
     );
@@ -67,7 +113,7 @@ wss.on('connection', async (ws) => {
     console.error('WS snapshot error:', err);
   }
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     try {
       const msg = JSON.parse(String(raw));
       if (msg.type === 'SESSION_REGISTER' && msg.clientId && msg.teamId) {
@@ -89,16 +135,12 @@ wss.on('connection', async (ws) => {
       } else if (msg.type === 'CHAT_SEND') {
         const text = String(msg.text || '').trim().slice(0, 300);
         if (!text) return;
-        const chatMsg = {
-          id: crypto.randomUUID(),
+        const chatMsg = await engine.saveChatMessage({
+          senderLabel: msg.senderLabel,
+          senderRole: msg.senderRole,
+          senderColor: msg.senderColor,
           text,
-          senderLabel: String(msg.senderLabel || 'Participant').slice(0, 40),
-          senderRole: msg.senderRole || 'spectator',
-          senderColor: msg.senderColor || '#64748b',
-          createdAt: new Date().toISOString(),
-        };
-        chatHistory.push(chatMsg);
-        if (chatHistory.length > 100) chatHistory.shift();
+        });
         broadcast('CHAT_MESSAGE', chatMsg);
       } else if (msg.type === 'VOICE_JOIN') {
         const canSpeak = msg.role === 'auctioneer' || msg.role === 'team';
@@ -185,7 +227,8 @@ app.post('/api/auth/verify', async (req, res) => {
     const snapshot = await engine.getFullSnapshot();
     if (role === 'auctioneer') {
       if (String(pin) === String(snapshot.state.admin_pin)) {
-        return res.json({ ok: true, role: 'auctioneer' });
+        const token = signToken({ role: 'auctioneer' });
+        return res.json({ ok: true, role: 'auctioneer', token });
       }
       return res.status(401).json({ error: 'Invalid Auctioneer PIN' });
     }
@@ -210,11 +253,13 @@ app.post('/api/auth/verify', async (req, res) => {
         map.set(cid, { slot, ws: null, disconnectedAt: null });
         teamSessions.set(team.id, map);
       }
-      return res.json({ ok: true, role: 'team', teamId: team.id, memberSlot: slot });
+      const token = signToken({ role: 'team', teamId: team.id, memberSlot: slot, clientId: cid });
+      return res.json({ ok: true, role: 'team', teamId: team.id, memberSlot: slot, token });
     }
     if (role === 'spectator') {
       if (String(pin) === String(snapshot.state.spectator_pin || '5555')) {
-        return res.json({ ok: true, role: 'spectator' });
+        const token = signToken({ role: 'spectator' });
+        return res.json({ ok: true, role: 'spectator', token });
       }
       return res.status(401).json({ error: 'Invalid Spectator PIN' });
     }
@@ -232,7 +277,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/setup/import', async (req, res) => {
+app.post('/api/setup/import', requireRole('auctioneer'), async (req, res) => {
   try {
     const snapshot = await engine.importSetup(req.body);
     broadcast('SETUP_IMPORTED', {}, snapshot);
@@ -242,43 +287,50 @@ app.post('/api/setup/import', async (req, res) => {
   }
 });
 
-app.post('/api/auction/start', (_req, res) => {
+app.post('/api/auction/start', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.startAuction());
 });
 
-app.post('/api/auction/draw', (_req, res) => {
+app.post('/api/auction/draw', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.drawNextPlayer());
 });
 
-app.post('/api/auction/advance-set', (req, res) => {
+app.post('/api/auction/advance-set', requireRole('auctioneer'), (req, res) => {
   const skip = Boolean(req.body && req.body.skip);
   handleAction(res, () => engine.advanceSet({ skip }));
 });
 
-app.post('/api/auction/switch-set', (req, res) => {
+app.post('/api/auction/switch-set', requireRole('auctioneer'), (req, res) => {
   const { setId } = req.body || {};
   handleAction(res, () => engine.switchToSet(setId));
 });
 
-app.post('/api/auction/bid/submit', (req, res) => {
-  const { teamId } = req.body || {};
-  handleAction(res, () => engine.submitTeamBid(teamId));
+app.post('/api/auction/bid/submit', requireRole('team'), (req, res) => {
+  const { teamId, expectedAmount } = req.body || {};
+  if (req.auth.teamId !== teamId) {
+    return res.status(403).json({ error: 'Cannot bid on behalf of another team.' });
+  }
+  handleAction(res, () => engine.submitTeamBid(teamId, expectedAmount));
 });
 
-app.post('/api/auction/bid/confirm', (req, res) => {
-  const { teamId, amount } = req.body || {};
-  handleAction(res, () => engine.confirmBid({ teamId, amount }));
+app.post('/api/auction/bid/confirm', requireRole('auctioneer'), (req, res) => {
+  const { teamId, amount, expectedAmount } = req.body || {};
+  handleAction(res, () => engine.confirmBid({ teamId, amount, expectedAmount }));
 });
 
-app.post('/api/auction/bid/clear-pending', (_req, res) => {
+app.post('/api/auction/bid/clear-pending', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.clearPendingBid());
 });
 
-app.post('/api/auction/finalize', (_req, res) => {
+app.post('/api/auction/finalize', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.finalizePlayerSale());
 });
 
-app.post('/api/auction/reset', (_req, res) => {
+app.post('/api/auction/undo', requireRole('auctioneer'), (_req, res) => {
+  handleAction(res, () => engine.undoLastAction());
+});
+
+app.post('/api/auction/reset', requireRole('auctioneer'), (_req, res) => {
   handleAction(res, () => engine.resetAuction());
 });
 
