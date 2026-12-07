@@ -1,26 +1,72 @@
-export const DEFAULT_TEAM_BID_AUDIO = {
-  CSK: { src: '/audio/csk-bid.mp3' },
-  DC: { src: '/audio/dc-bid.mp3' },
-  KKR: { src: '/audio/kkr-bid.mp3' },
-  LSG: { src: '/audio/lsg-bid.mp3' },
-  MI: { src: '/audio/mi-bid.mp3', maxDurationMs: 1500 },
-  PBKS: { src: '/audio/pbks-bid.mp3' },
-  RCB: [{ src: '/audio/rcb-bid-1.mp3' }, { src: '/audio/rcb-bid-2.mp3' }],
-  RR: { src: '/audio/rr-bid.mp3' },
-  SRH: { src: '/audio/srh-bid.mp3' },
+export const DEFAULT_CLIP_BANK = {
+  START: {
+    shuffle: false,
+    clips: [{ id: 'start-1', name: 'auction-start.mp3', src: '/audio/auction-start.mp3', startSec: 0, durationSec: 0 }],
+  },
+  DRAW: {
+    shuffle: true,
+    clips: [
+      { id: 'draw-1', name: 'player-draw.mp3', src: '/audio/player-draw.mp3', startSec: 0, durationSec: 0 },
+      { id: 'draw-2', name: 'player-draw-2.mp3', src: '/audio/player-draw-2.mp3', startSec: 0, durationSec: 0 },
+    ],
+  },
+  SOLD: {
+    shuffle: false,
+    clips: [{ id: 'sold-1', name: 'player-sold.mp3', src: '/audio/player-sold.mp3', startSec: 0, durationSec: 0 }],
+  },
+  UNSOLD_SOLD: {
+    shuffle: false,
+    clips: [{ id: 'usold-1', name: 'unsold-sold.mp3', src: '/audio/unsold-sold.mp3', startSec: 0, durationSec: 0 }],
+  },
+  UNSOLD: {
+    shuffle: true,
+    clips: [
+      { id: 'unsold-1', name: 'player-unsold.mp3', src: '/audio/player-unsold.mp3', startSec: 0, durationSec: 0 },
+      { id: 'unsold-2', name: 'player-unsold-2.mp3', src: '/audio/player-unsold-2.mp3', startSec: 0, durationSec: 0 },
+    ],
+  },
+  BID_CSK: {
+    shuffle: false,
+    clips: [{ id: 'csk-1', name: 'csk-bid.mp3', src: '/audio/csk-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_DC: {
+    shuffle: false,
+    clips: [{ id: 'dc-1', name: 'dc-bid.mp3', src: '/audio/dc-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_KKR: {
+    shuffle: false,
+    clips: [{ id: 'kkr-1', name: 'kkr-bid.mp3', src: '/audio/kkr-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_LSG: {
+    shuffle: false,
+    clips: [{ id: 'lsg-1', name: 'lsg-bid.mp3', src: '/audio/lsg-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_MI: {
+    shuffle: false,
+    clips: [{ id: 'mi-1', name: 'mi-bid.mp3', src: '/audio/mi-bid.mp3', startSec: 0, durationSec: 1.5 }],
+  },
+  BID_PBKS: {
+    shuffle: false,
+    clips: [{ id: 'pbks-1', name: 'pbks-bid.mp3', src: '/audio/pbks-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_RCB: {
+    shuffle: true,
+    clips: [
+      { id: 'rcb-1', name: 'rcb-bid-1.mp3', src: '/audio/rcb-bid-1.mp3', startSec: 0, durationSec: 0 },
+      { id: 'rcb-2', name: 'rcb-bid-2.mp3', src: '/audio/rcb-bid-2.mp3', startSec: 0, durationSec: 0 },
+    ],
+  },
+  BID_RR: {
+    shuffle: false,
+    clips: [{ id: 'rr-1', name: 'rr-bid.mp3', src: '/audio/rr-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
+  BID_SRH: {
+    shuffle: false,
+    clips: [{ id: 'srh-1', name: 'srh-bid.mp3', src: '/audio/srh-bid.mp3', startSec: 0, durationSec: 0 }],
+  },
 };
 
-export const DEFAULT_EVENT_AUDIO = {
-  START: '/audio/auction-start.mp3',
-  DRAW: '/audio/player-draw.mp3',
-  DRAW_2: '/audio/player-draw-2.mp3',
-  SOLD: '/audio/player-sold.mp3',
-  UNSOLD_SOLD: '/audio/unsold-sold.mp3',
-  UNSOLD_1: '/audio/player-unsold.mp3',
-  UNSOLD_2: '/audio/player-unsold-2.mp3',
-};
-
-const STORAGE_KEY = 'dsec_audio_settings_v1';
+const STORAGE_KEY = 'dsec_audio_settings_v2';
 
 const DEFAULT_SETTINGS = {
   muteAll: false,
@@ -29,7 +75,7 @@ const DEFAULT_SETTINGS = {
   muteUnsold: false,
   muteSystem: false,
   useSynthOnly: false,
-  customOverrides: {}, // key -> dataUrl or 'synth'
+  slots: {}, // slotKey -> { shuffle: boolean, clips: [{ id, name, src, startSec, durationSec }] }
 };
 
 function loadSettings() {
@@ -52,6 +98,7 @@ class SoundFX {
     this.activeTimer = null;
     this.pendingLocalEchoes = 0;
     this.lastLocalBidTime = 0;
+    this.lastIndexBySlot = new Map();
   }
 
   get muted() {
@@ -64,6 +111,30 @@ class SoundFX {
 
   getSettings() {
     return this.settings;
+  }
+
+  getSlotConfig(slotKey) {
+    const custom = this.settings.slots?.[slotKey];
+    if (custom) return custom;
+    const def = DEFAULT_CLIP_BANK[slotKey];
+    if (def) {
+      return {
+        shuffle: def.shuffle,
+        clips: def.clips.map((c) => ({ ...c })),
+      };
+    }
+    return { shuffle: false, clips: [] };
+  }
+
+  updateSlotConfig(slotKey, config) {
+    const slots = { ...(this.settings.slots || {}), [slotKey]: config };
+    return this.updateSettings({ slots });
+  }
+
+  resetSlotConfig(slotKey) {
+    const slots = { ...(this.settings.slots || {}) };
+    delete slots[slotKey];
+    return this.updateSettings({ slots });
   }
 
   updateSettings(patch) {
@@ -80,16 +151,14 @@ class SoundFX {
 
   preloadAll() {
     if (typeof window === 'undefined') return;
-    const urls = new Set(Object.values(DEFAULT_EVENT_AUDIO));
-    for (const entry of Object.values(DEFAULT_TEAM_BID_AUDIO)) {
-      if (Array.isArray(entry)) {
-        entry.forEach((e) => urls.add(e.src));
-      } else {
-        urls.add(entry.src);
-      }
+    const urls = new Set();
+    for (const def of Object.values(DEFAULT_CLIP_BANK)) {
+      def.clips.forEach((c) => urls.add(c.src));
     }
-    for (const val of Object.values(this.settings.customOverrides || {})) {
-      if (val && val !== 'synth') urls.add(val);
+    for (const slot of Object.values(this.settings.slots || {})) {
+      (slot.clips || []).forEach((c) => {
+        if (c.src) urls.add(c.src);
+      });
     }
     for (const url of urls) {
       if (!this.cache.has(url)) {
@@ -146,34 +215,36 @@ class SoundFX {
     }
   }
 
-  _playClip(src, maxDurationMs, fallbackFn) {
+  playClipObject(clip, fallbackFn) {
     if (this.settings.muteAll || typeof window === 'undefined') return;
-    if (this.settings.useSynthOnly || src === 'synth') {
+    if (this.settings.useSynthOnly || !clip?.src) {
       if (fallbackFn) fallbackFn();
       return;
     }
     try {
       this._stopActive();
-      let audio = this.cache.get(src);
+      let audio = this.cache.get(clip.src);
       if (!audio) {
-        audio = new Audio(src);
+        audio = new Audio(clip.src);
         audio.preload = 'auto';
-        this.cache.set(src, audio);
+        this.cache.set(clip.src, audio);
       }
-      audio.currentTime = 0;
+      const startSec = Math.max(0, Number(clip.startSec) || 0);
+      const durationSec = Math.max(0, Number(clip.durationSec) || 0);
+      audio.currentTime = startSec;
       audio.volume = 0.95;
       this.activeAudio = audio;
       audio
         .play()
         .then(() => {
-          if (maxDurationMs) {
+          if (durationSec > 0) {
             this.activeTimer = setTimeout(() => {
               if (this.activeAudio === audio) {
                 audio.pause();
                 audio.currentTime = 0;
                 this.activeAudio = null;
               }
-            }, maxDurationMs);
+            }, durationSec * 1000);
           }
         })
         .catch(() => {
@@ -182,6 +253,28 @@ class SoundFX {
     } catch {
       if (fallbackFn) fallbackFn();
     }
+  }
+
+  _playSlot(slotKey, fallbackFn) {
+    const cfg = this.getSlotConfig(slotKey);
+    const clips = cfg.clips || [];
+    if (clips.length === 0) {
+      if (fallbackFn) fallbackFn();
+      return;
+    }
+    let idx = 0;
+    if (clips.length > 1) {
+      const prev = this.lastIndexBySlot.get(slotKey);
+      if (cfg.shuffle) {
+        do {
+          idx = Math.floor(Math.random() * clips.length);
+        } while (idx === prev && clips.length > 1);
+      } else {
+        idx = prev != null ? (prev + 1) % clips.length : 0;
+      }
+      this.lastIndexBySlot.set(slotKey, idx);
+    }
+    this.playClipObject(clips[idx], fallbackFn);
   }
 
   _playSynthBid() {
@@ -202,6 +295,12 @@ class SoundFX {
     this._tone(233.08, 0.28, 'sine', 0.12, 0.12);
   }
 
+  _playSynthDraw() {
+    this._tone(392, 0.12, 'sine', 0.1, 0);
+    this._tone(493.88, 0.12, 'sine', 0.11, 0.06);
+    this._tone(587.33, 0.22, 'triangle', 0.12, 0.12);
+  }
+
   playBid(teamShortCode, { local = false } = {}) {
     if (this.settings.muteAll || this.settings.muteBids) return;
     const now = Date.now();
@@ -216,64 +315,27 @@ class SoundFX {
     }
 
     const code = String(teamShortCode || '').toUpperCase();
-    const override = this.settings.customOverrides?.[`BID_${code}`];
-    if (override) {
-      this._playClip(override, null, () => this._playSynthBid());
-      return;
-    }
-
-    const entry = DEFAULT_TEAM_BID_AUDIO[code];
-    const customClip = Array.isArray(entry)
-      ? entry[Math.floor(Math.random() * entry.length)]
-      : entry;
-
-    if (customClip) {
-      this._playClip(customClip.src, customClip.maxDurationMs, () => this._playSynthBid());
-    } else {
-      this._playSynthBid();
-    }
-  }
-
-  _playSynthDraw() {
-    this._tone(392, 0.12, 'sine', 0.1, 0);
-    this._tone(493.88, 0.12, 'sine', 0.11, 0.06);
-    this._tone(587.33, 0.22, 'triangle', 0.12, 0.12);
+    this._playSlot(`BID_${code}`, () => this._playSynthBid());
   }
 
   playDraw() {
     if (this.settings.muteAll || this.settings.muteSystem) return;
-    const override = this.settings.customOverrides?.DRAW;
-    if (override) {
-      this._playClip(override, null, () => this._playSynthDraw());
-      return;
-    }
-    const clips = [DEFAULT_EVENT_AUDIO.DRAW, DEFAULT_EVENT_AUDIO.DRAW_2];
-    const chosen = clips[Math.floor(Math.random() * clips.length)];
-    this._playClip(chosen, null, () => this._playSynthDraw());
+    this._playSlot('DRAW', () => this._playSynthDraw());
   }
 
   playSold() {
     if (this.settings.muteAll || this.settings.muteSold) return;
-    const src = this.settings.customOverrides?.SOLD || DEFAULT_EVENT_AUDIO.SOLD;
-    this._playClip(src, null, () => this._playSynthSold());
+    this._playSlot('SOLD', () => this._playSynthSold());
   }
 
   playUnsoldSold() {
     if (this.settings.muteAll || this.settings.muteSold) return;
-    const src = this.settings.customOverrides?.UNSOLD_SOLD || DEFAULT_EVENT_AUDIO.UNSOLD_SOLD;
-    this._playClip(src, null, () => this._playSynthSold());
+    this._playSlot('UNSOLD_SOLD', () => this._playSynthSold());
   }
 
   playUnsold() {
     if (this.settings.muteAll || this.settings.muteUnsold) return;
-    const override = this.settings.customOverrides?.UNSOLD;
-    if (override) {
-      this._playClip(override, null, () => this._playSynthUnsold());
-      return;
-    }
-    const clips = [DEFAULT_EVENT_AUDIO.UNSOLD_1, DEFAULT_EVENT_AUDIO.UNSOLD_2];
-    const chosen = clips[Math.floor(Math.random() * clips.length)];
-    this._playClip(chosen, null, () => this._playSynthUnsold());
+    this._playSlot('UNSOLD', () => this._playSynthUnsold());
   }
 
   playSetAdvance() {
@@ -285,8 +347,7 @@ class SoundFX {
 
   playStartAuction() {
     if (this.settings.muteAll || this.settings.muteSystem) return;
-    const src = this.settings.customOverrides?.START || DEFAULT_EVENT_AUDIO.START;
-    this._playClip(src, null, () => this.playSetAdvance());
+    this._playSlot('START', () => this.playSetAdvance());
   }
 }
 
