@@ -1229,6 +1229,326 @@ async function resetAuction() {
   });
 }
 
+async function tradePlayer({ playerId, toTeamId, tradePrice }) {
+  if (!playerId || !toTeamId) {
+    throw new Error('playerId and toTeamId are required.');
+  }
+
+  return withTx(async (tx) => {
+    const activeSeason = await getActiveSeason(tx);
+    const seasonId = activeSeason.id;
+    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
+    if (!player) throw new Error('Player not found in active season.');
+    if (player.status !== 'sold' && player.status !== 'retained') {
+      throw new Error('Only sold or retained players can be traded.');
+    }
+    if (!player.sold_to_team_id) {
+      throw new Error('Player does not belong to a team.');
+    }
+    if (player.sold_to_team_id === toTeamId) {
+      throw new Error('Player is already on the target team.');
+    }
+
+    const fromTeam = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [
+      player.sold_to_team_id,
+      seasonId,
+    ]);
+    const toTeam = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [toTeamId, seasonId]);
+    if (!fromTeam || !toTeam) throw new Error('Source or target team not found.');
+
+    const oldPrice = Number(player.sold_price || player.base_price || 0);
+    const newPrice = tradePrice != null && tradePrice !== '' ? Number(tradePrice) : oldPrice;
+    if (!Number.isFinite(newPrice) || newPrice < 0) {
+      throw new Error('Invalid trade price.');
+    }
+
+    const isOverseas = Number(player.is_overseas) === 1 ? 1 : 0;
+    if (Number(toTeam.remaining_slots) < 1) {
+      throw new Error(`${toTeam.short_code} has no remaining squad slots.`);
+    }
+    if (isOverseas && Number(toTeam.remaining_foreign_slots) < 1) {
+      throw new Error(`${toTeam.short_code} has no remaining overseas slots.`);
+    }
+    if (Number(toTeam.remaining_purse) < newPrice) {
+      throw new Error(`${toTeam.short_code} does not have enough remaining purse.`);
+    }
+
+    await tx.run(
+      `UPDATE teams
+       SET remaining_purse = remaining_purse + ?,
+           remaining_slots = remaining_slots + 1,
+           remaining_foreign_slots = remaining_foreign_slots + ?
+       WHERE id = ?`,
+      [oldPrice, isOverseas, fromTeam.id]
+    );
+    await tx.run(
+      `UPDATE teams
+       SET remaining_purse = remaining_purse - ?,
+           remaining_slots = remaining_slots - 1,
+           remaining_foreign_slots = remaining_foreign_slots - ?
+       WHERE id = ?`,
+      [newPrice, isOverseas, toTeam.id]
+    );
+    await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
+      toTeam.id,
+      newPrice,
+      player.id,
+    ]);
+    await tx.run(
+      'INSERT INTO bids_transactions (id, season_id, player_id, team_id, amount, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [uid(), seasonId, player.id, toTeam.id, newPrice, 'trade', nowIso()]
+    );
+
+    return {
+      event: 'PLAYER_TRADED',
+      payload: { playerId: player.id, fromTeamId: fromTeam.id, toTeamId: toTeam.id, tradePrice: newPrice },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
+  if (!playerId) throw new Error('playerId is required.');
+
+  return withTx(async (tx) => {
+    const activeSeason = await getActiveSeason(tx);
+    const seasonId = activeSeason.id;
+    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
+    if (!player) throw new Error('Player not found in active season.');
+    if (player.status === 'on_block') {
+      throw new Error('Cannot modify retention while player is on the auction block.');
+    }
+
+    const isOverseas = Number(player.is_overseas) === 1 ? 1 : 0;
+
+    if (retain) {
+      if (!teamId) throw new Error('teamId is required to retain a player.');
+      if (player.status === 'retained' || player.status === 'sold') {
+        throw new Error('Player is already retained or sold to a team.');
+      }
+      const team = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [teamId, seasonId]);
+      if (!team) throw new Error('Target team not found.');
+      const price = retentionPrice != null && retentionPrice !== '' ? Number(retentionPrice) : Number(player.base_price);
+      if (!Number.isFinite(price) || price < 0) throw new Error('Invalid retention price.');
+      if (Number(team.remaining_slots) < 1) throw new Error(`${team.short_code} has no remaining squad slots.`);
+      if (isOverseas && Number(team.remaining_foreign_slots) < 1) {
+        throw new Error(`${team.short_code} has no remaining overseas slots.`);
+      }
+      if (Number(team.remaining_purse) < price) {
+        throw new Error(`${team.short_code} does not have enough remaining purse.`);
+      }
+
+      let retainedSet = await tx.get(
+        "SELECT id FROM sets WHERE season_id = ? AND name = 'Retained'",
+        [seasonId]
+      );
+      if (!retainedSet) {
+        const retainedSetId = uid();
+        await tx.run(
+          'INSERT INTO sets (id, season_id, name, sort_order, status) VALUES (?, ?, ?, ?, ?)',
+          [retainedSetId, seasonId, 'Retained', 0, 'completed']
+        );
+        retainedSet = { id: retainedSetId };
+      }
+
+      await tx.run(
+        `UPDATE teams
+         SET remaining_purse = remaining_purse - ?,
+             remaining_slots = remaining_slots - 1,
+             remaining_foreign_slots = remaining_foreign_slots - ?
+         WHERE id = ?`,
+        [price, isOverseas, team.id]
+      );
+      await tx.run(
+        "UPDATE players SET status = 'retained', set_id = ?, sold_to_team_id = ?, sold_price = ? WHERE id = ?",
+        [retainedSet.id, team.id, price, player.id]
+      );
+
+      return {
+        event: 'PLAYER_RETAINED',
+        payload: { playerId: player.id, teamId: team.id, price },
+        snapshot: await getFullSnapshot(tx),
+      };
+    }
+
+    // Release player back to auction pool
+    if (player.status !== 'retained' && player.status !== 'sold') {
+      throw new Error('Player is already in the auction pool.');
+    }
+    const oldTeamId = player.sold_to_team_id;
+    const refund = Number(player.sold_price || 0);
+    if (oldTeamId) {
+      await tx.run(
+        `UPDATE teams
+         SET remaining_purse = remaining_purse + ?,
+             remaining_slots = remaining_slots + 1,
+             remaining_foreign_slots = remaining_foreign_slots + ?
+         WHERE id = ?`,
+        [refund, isOverseas, oldTeamId]
+      );
+    }
+
+    let restoreSetId = player.original_set_id;
+    const retainedSet = await tx.get("SELECT id FROM sets WHERE season_id = ? AND name = 'Retained'", [seasonId]);
+    if (!restoreSetId || (retainedSet && restoreSetId === retainedSet.id)) {
+      const firstAuctionSet = await tx.get(
+        "SELECT id FROM sets WHERE season_id = ? AND name != 'Retained' ORDER BY sort_order ASC LIMIT 1",
+        [seasonId]
+      );
+      if (firstAuctionSet) {
+        restoreSetId = firstAuctionSet.id;
+      } else {
+        const newSetId = uid();
+        await tx.run(
+          'INSERT INTO sets (id, season_id, name, sort_order, status) VALUES (?, ?, ?, ?, ?)',
+          [newSetId, seasonId, 'Marquee', 1, 'pending']
+        );
+        restoreSetId = newSetId;
+      }
+    }
+
+    await tx.run(
+      "UPDATE players SET status = 'available', set_id = ?, original_set_id = ?, sold_to_team_id = NULL, sold_price = NULL WHERE id = ?",
+      [restoreSetId, restoreSetId, player.id]
+    );
+
+    return {
+      event: 'PLAYER_RELEASED',
+      payload: { playerId: player.id, fromTeamId: oldTeamId },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function rolloverSeason({
+  sourceSeasonId,
+  name,
+  year,
+  newTotalPurse,
+  totalSlots = 25,
+  foreignSlots = 8,
+  retainedPlayerIds = [],
+  bidIncrement = 25,
+}) {
+  if (!name || !String(name).trim()) {
+    throw new Error('New season name is required.');
+  }
+
+  return withTx(async (tx) => {
+    const srcSeason = sourceSeasonId
+      ? await tx.get('SELECT * FROM seasons WHERE id = ?', [sourceSeasonId])
+      : await getActiveSeason(tx);
+    if (!srcSeason) throw new Error('Source season not found.');
+
+    const srcTeams = await tx.all('SELECT * FROM teams WHERE season_id = ?', [srcSeason.id]);
+    const srcPlayers = await tx.all(
+      `SELECT p.*, s.name as set_name
+       FROM players p
+       LEFT JOIN sets s ON s.id = p.original_set_id
+       WHERE p.season_id = ?`,
+      [srcSeason.id]
+    );
+
+    if (srcTeams.length < 2) throw new Error('Source season must have at least 2 teams.');
+    if (srcPlayers.length === 0) throw new Error('Source season has no players to roll over.');
+
+    const retainMap = new Map();
+    for (const item of retainedPlayerIds) {
+      if (typeof item === 'string') {
+        retainMap.set(item, null);
+      } else if (item && item.playerId) {
+        retainMap.set(item.playerId, item.price != null ? Number(item.price) : null);
+      }
+    }
+
+    const teamCodeById = new Map(srcTeams.map((t) => [t.id, t.short_code]));
+    const retainedPlayers = [];
+    const auctionPlayers = [];
+
+    for (const p of srcPlayers) {
+      const wantsRetain = retainMap.has(p.id);
+      const belongsToTeam = (p.status === 'sold' || p.status === 'retained') && p.sold_to_team_id;
+      if (wantsRetain && belongsToTeam) {
+        const overridePrice = retainMap.get(p.id);
+        const price = overridePrice != null ? overridePrice : Number(p.sold_price || p.base_price || 0);
+        retainedPlayers.push({
+          teamShortCode: teamCodeById.get(p.sold_to_team_id),
+          name: p.name,
+          price,
+          isOverseas: Number(p.is_overseas) === 1,
+          role: p.role,
+        });
+      } else {
+        const setName = p.set_name && p.set_name !== 'Retained' ? p.set_name : 'Marquee';
+        auctionPlayers.push({
+          name: p.name,
+          set: setName,
+          role: p.role,
+          basePrice: Number(p.base_price),
+          nationality: p.nationality || (Number(p.is_overseas) === 1 ? 'Overseas' : 'Indian'),
+          photoUrl: p.photo_url,
+          stats: p.stats_json ? JSON.parse(p.stats_json) : null,
+        });
+      }
+    }
+
+    // Ensure at least one auction player exists if all were retained
+    if (auctionPlayers.length === 0 && retainedPlayers.length > 0) {
+      throw new Error('Cannot roll over with 0 players in the auction pool.');
+    }
+
+    const teams = srcTeams.map((t) => {
+      const purseCap = newTotalPurse != null ? Number(newTotalPurse) : Number(t.total_purse);
+      const tSlots = Number(totalSlots || t.total_slots || 25);
+      const fSlots = Number(foreignSlots || t.foreign_slot_limit || 8);
+      const teamRetained = retainedPlayers.filter((rp) => rp.teamShortCode === t.short_code);
+      const spent = teamRetained.reduce((sum, rp) => sum + Number(rp.price || 0), 0);
+      const overseasUsed = teamRetained.filter((rp) => rp.isOverseas).length;
+
+      return {
+        name: t.name,
+        shortCode: t.short_code,
+        totalPurse: purseCap,
+        remainingPurse: Math.max(0, purseCap - spent),
+        totalSlots: tSlots,
+        remainingSlots: Math.max(0, tSlots - teamRetained.length),
+        foreignSlots: fSlots,
+        remainingForeignSlots: Math.max(0, fSlots - overseasUsed),
+        primaryColor: t.primary_color,
+        secondaryColor: t.secondary_color,
+        logoUrl: t.logo_url,
+        accessPin: t.access_pin,
+      };
+    });
+
+    const seasonId = uid();
+    await tx.exec('UPDATE seasons SET is_active = 0');
+    await tx.run(
+      'INSERT INTO seasons (id, name, year, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
+      [seasonId, String(name).trim(), year ? Number(year) : null, nowIso()]
+    );
+    await tx.run(
+      `INSERT INTO season_states (
+        season_id, status, bid_increment, timer_seconds, admin_pin, spectator_pin, updated_at
+      ) VALUES (?, 'setup', ?, 60, '8689', '5555', ?)`,
+      [seasonId, Number(bidIncrement) || 25, nowIso()]
+    );
+
+    await populateSeasonData(tx, seasonId, {
+      players: auctionPlayers,
+      teams,
+      retainedPlayers,
+      bidIncrement,
+    });
+
+    return {
+      event: 'SEASON_ROLLED_OVER',
+      payload: { sourceSeasonId: srcSeason.id, seasonId },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
 module.exports = {
   canTeamBid,
   getFullSnapshot,
@@ -1252,4 +1572,7 @@ module.exports = {
   saveChatMessage,
   getRecentChatMessages,
   resetAuction,
+  tradePlayer,
+  toggleRetention,
+  rolloverSeason,
 };

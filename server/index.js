@@ -327,6 +327,25 @@ app.post('/api/seasons/delete', requireRole('auctioneer'), (req, res) => {
   handleAction(res, () => engine.deleteSeason(seasonId));
 });
 
+app.post('/api/seasons/rollover', requireRole('auctioneer'), async (req, res) => {
+  try {
+    const result = await engine.rolloverSeason(req.body || {});
+    const chatMessages = await engine.getRecentChatMessages();
+    broadcast(result.event, { ...result.payload, chatMessages }, result.snapshot);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to roll over season' });
+  }
+});
+
+app.post('/api/auction/trade', requireRole('auctioneer'), (req, res) => {
+  handleAction(res, () => engine.tradePlayer(req.body || {}));
+});
+
+app.post('/api/auction/retention', requireRole('auctioneer'), (req, res) => {
+  handleAction(res, () => engine.toggleRetention(req.body || {}));
+});
+
 app.post('/api/setup/import', requireRole('auctioneer'), async (req, res) => {
   try {
     const snapshot = await engine.importSetup(req.body);

@@ -10,6 +10,9 @@ import {
   CheckCircle2,
   Trash2,
   Calendar,
+  ArrowLeftRight,
+  RotateCw,
+  ShieldCheck,
 } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
@@ -24,6 +27,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   const [errors, setErrors] = useState([]);
   const [busy, setBusy] = useState(false);
   const [showNewSeason, setShowNewSeason] = useState(false);
+  const [showSeasonTools, setShowSeasonTools] = useState(false);
 
   const [seasonName, setSeasonName] = useState('');
   const [seasonYear, setSeasonYear] = useState('');
@@ -31,8 +35,25 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   const [stagedPlayers, setStagedPlayers] = useState([]);
   const [stagedTeams, setStagedTeams] = useState([]);
 
+  // Rollover state
+  const [rolloverName, setRolloverName] = useState('');
+  const [rolloverYear, setRolloverYear] = useState('');
+  const [rolloverPurseCr, setRolloverPurseCr] = useState('125');
+  const [rolloverRetainIds, setRolloverRetainIds] = useState([]);
+
+  // Trade state
+  const [tradePlayerId, setTradePlayerId] = useState('');
+  const [tradeToTeamId, setTradeToTeamId] = useState('');
+  const [tradePriceLakhs, setTradePriceLakhs] = useState('');
+
+  // Retention / Release state
+  const [retPlayerId, setRetPlayerId] = useState('');
+  const [retTeamId, setRetTeamId] = useState('');
+  const [retPriceLakhs, setRetPriceLakhs] = useState('');
+
   const seasons = snapshot.seasons || [];
   const activeSeason = snapshot.activeSeason;
+  const squadPlayers = snapshot.players.filter((p) => p.status === 'sold' || p.status === 'retained');
 
   const retainedSetId = snapshot.sets.find((s) => s.name === 'Retained')?.id;
   const auctionPlayers = snapshot.players.filter((p) => p.set_id !== retainedSetId);
@@ -116,6 +137,79 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
     }
   };
 
+  const handleOpenSeasonTools = () => {
+    setShowSeasonTools((v) => {
+      const next = !v;
+      if (next) {
+        const nextYr = activeSeason?.year ? Number(activeSeason.year) + 1 : '';
+        setRolloverYear(nextYr ? String(nextYr) : '');
+        setRolloverName(nextYr ? `IPL ${nextYr}` : '');
+        setRolloverRetainIds(squadPlayers.filter((p) => p.status === 'retained').map((p) => p.id));
+      }
+      return next;
+    });
+  };
+
+  const handleRollover = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setErrors([]);
+    try {
+      await onAction('/api/seasons/rollover', {
+        sourceSeasonId: activeSeason?.id,
+        name: rolloverName,
+        year: rolloverYear ? Number(rolloverYear) : null,
+        newTotalPurse: Math.round((Number(rolloverPurseCr) || 125) * 100),
+        retainedPlayerIds: rolloverRetainIds,
+      });
+      setShowSeasonTools(false);
+    } catch (err) {
+      setErrors([err.message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTrade = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setErrors([]);
+    try {
+      await onAction('/api/auction/trade', {
+        playerId: tradePlayerId,
+        toTeamId: tradeToTeamId,
+        tradePrice: tradePriceLakhs !== '' ? Number(tradePriceLakhs) : undefined,
+      });
+      setTradePlayerId('');
+      setTradeToTeamId('');
+      setTradePriceLakhs('');
+    } catch (err) {
+      setErrors([err.message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRetentionToggle = async (retain) => {
+    if (!retPlayerId) return;
+    setBusy(true);
+    setErrors([]);
+    try {
+      await onAction('/api/auction/retention', {
+        playerId: retPlayerId,
+        teamId: retTeamId,
+        retentionPrice: retPriceLakhs !== '' ? Number(retPriceLakhs) : undefined,
+        retain,
+      });
+      setRetPlayerId('');
+      setRetPriceLakhs('');
+    } catch (err) {
+      setErrors([err.message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Season Switcher Bar */}
@@ -125,14 +219,24 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <Calendar className="w-4 h-4 text-amber-400" />
             <span>Auction Seasons</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowNewSeason((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-xs font-bold text-white transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {showNewSeason ? 'Cancel New Season' : 'Add New Year / Season'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenSeasonTools}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white transition cursor-pointer"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              {showSeasonTools ? 'Close Retention / Trade / Rollover' : 'Retain / Trade / Rollover'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNewSeason((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-xs font-bold text-white transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {showNewSeason ? 'Cancel New Season' : 'Add New Year / Season'}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -168,6 +272,186 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           })}
         </div>
       </div>
+
+      {/* Retention, Trade & Rollover Tools */}
+      {showSeasonTools && (
+        <div className="rounded-2xl border border-emerald-400/30 bg-slate-900/90 p-5 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Player Trade */}
+            <form onSubmit={handleTrade} className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <ArrowLeftRight className="w-4 h-4 text-amber-400" />
+                <span>Trade Player Between Teams</span>
+              </div>
+              <select
+                value={tradePlayerId}
+                onChange={(e) => setTradePlayerId(e.target.value)}
+                required
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+              >
+                <option value="">Select Retained / Sold Player...</option>
+                {squadPlayers.map((p) => {
+                  const tm = snapshot.teams.find((t) => t.id === p.sold_to_team_id);
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({tm?.short_code || '?'}) — {formatCr(p.sold_price || 0)}
+                    </option>
+                  );
+                })}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={tradeToTeamId}
+                  onChange={(e) => setTradeToTeamId(e.target.value)}
+                  required
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                >
+                  <option value="">Target Team...</option>
+                  {snapshot.teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.short_code} ({formatCr(t.remaining_purse)} left)
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  value={tradePriceLakhs}
+                  onChange={(e) => setTradePriceLakhs(e.target.value)}
+                  placeholder="Price (Lakhs, optional)"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+              >
+                Execute Trade
+              </button>
+            </form>
+
+            {/* Retain / Release Player */}
+            <div className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <span>Retain or Release Player</span>
+              </div>
+              <select
+                value={retPlayerId}
+                onChange={(e) => setRetPlayerId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+              >
+                <option value="">Select Any Player...</option>
+                {snapshot.players.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} [{p.status}] ({formatCr(p.sold_price || p.base_price)})
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={retTeamId}
+                  onChange={(e) => setRetTeamId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                >
+                  <option value="">Team (for Retain)...</option>
+                  {snapshot.teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.short_code} ({formatCr(t.remaining_purse)} left)
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  value={retPriceLakhs}
+                  onChange={(e) => setRetPriceLakhs(e.target.value)}
+                  placeholder="Retention Price (Lakhs)"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busy || !retPlayerId || !retTeamId}
+                  onClick={() => handleRetentionToggle(true)}
+                  className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer disabled:opacity-40"
+                >
+                  Retain to Team
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !retPlayerId}
+                  onClick={() => handleRetentionToggle(false)}
+                  className="py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer disabled:opacity-40"
+                >
+                  Release to Pool
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Season Rollover */}
+          <form onSubmit={handleRollover} className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <RotateCw className="w-4 h-4 text-indigo-400" />
+                <span>Roll Over {activeSeason?.name} to Next Season</span>
+              </div>
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setRolloverRetainIds(squadPlayers.map((p) => p.id))}
+                  className="text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Select All Squads ({squadPlayers.length})
+                </button>
+                <span className="text-slate-600">|</span>
+                <button
+                  type="button"
+                  onClick={() => setRolloverRetainIds([])}
+                  className="text-rose-400 hover:underline cursor-pointer"
+                >
+                  Clear (Mega Auction)
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input
+                type="text"
+                value={rolloverName}
+                onChange={(e) => setRolloverName(e.target.value)}
+                placeholder="New Season Name (e.g. IPL 2028)"
+                required
+                className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+              />
+              <input
+                type="number"
+                value={rolloverYear}
+                onChange={(e) => setRolloverYear(e.target.value)}
+                placeholder="Year (e.g. 2028)"
+                className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+              />
+              <input
+                type="number"
+                min="10"
+                value={rolloverPurseCr}
+                onChange={(e) => setRolloverPurseCr(e.target.value)}
+                placeholder="Purse Cap (Cr)"
+                className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs cursor-pointer"
+              >
+                Create Rollover Season ({rolloverRetainIds.length} retained)
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Add New Season Uploader */}
       {showNewSeason && (
