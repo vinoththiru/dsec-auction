@@ -277,6 +277,42 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+app.get('/api/seasons', async (_req, res) => {
+  try {
+    res.json({ seasons: await engine.listSeasons() });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to list seasons' });
+  }
+});
+
+app.post('/api/seasons/create', requireRole('auctioneer'), async (req, res) => {
+  try {
+    const result = await engine.createSeason(req.body);
+    const chatMessages = await engine.getRecentChatMessages();
+    broadcast(result.event, { ...result.payload, chatMessages }, result.snapshot);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to create season' });
+  }
+});
+
+app.post('/api/seasons/switch', requireRole('auctioneer'), async (req, res) => {
+  try {
+    const { seasonId } = req.body || {};
+    const result = await engine.switchSeason(seasonId);
+    const chatMessages = await engine.getRecentChatMessages();
+    broadcast(result.event, { ...result.payload, chatMessages }, result.snapshot);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to switch season' });
+  }
+});
+
+app.post('/api/seasons/delete', requireRole('auctioneer'), (req, res) => {
+  const { seasonId } = req.body || {};
+  handleAction(res, () => engine.deleteSeason(seasonId));
+});
+
 app.post('/api/setup/import', requireRole('auctioneer'), async (req, res) => {
   try {
     const snapshot = await engine.importSetup(req.body);

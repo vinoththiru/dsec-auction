@@ -78,6 +78,10 @@ export default function App() {
           if (payload?.peerId) setMyPeerId(payload.peerId);
           if (payload?.peers) setVoicePeers(payload.peers);
           if (payload?.chatMessages) setChatMessages(payload.chatMessages);
+        } else if (event === 'SEASON_SWITCHED' || event === 'SEASON_CREATED') {
+          setHammerEvent(null);
+          setShowSummary(false);
+          if (payload?.chatMessages) setChatMessages(payload.chatMessages);
         } else if (event === 'CHAT_MESSAGE') {
           if (payload) setChatMessages((prev) => [...prev.slice(-99), payload]);
         } else if (event === 'VOICE_PEERS') {
@@ -208,6 +212,11 @@ export default function App() {
             <span className="text-xl font-black tracking-tight text-white">
               DSEC <span className="text-amber-400">AUCTION</span>
             </span>
+            {snapshot.activeSeason?.name && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                {snapshot.activeSeason.name}
+              </span>
+            )}
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-white/10 text-slate-300">
               {roleDisplayLabel}
             </span>

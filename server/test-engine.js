@@ -116,5 +116,23 @@ const engine = require('./auctionEngine');
   assert.equal(finalUnsold.snapshot.players.find((p) => p.name === 'Player B').status, 'unsold');
   assert.equal(finalUnsold.snapshot.state.status, 'completed');
 
+  // 9. Multi-season isolation: create a new season with custom teams, switch back, and verify
+  const newSeason = await engine.createSeason({
+    name: 'IPL 2016',
+    year: 2016,
+    teams: [
+      { name: 'Gujarat Lions', shortCode: 'GL', totalPurse: 1000, totalSlots: 5, foreignSlots: 2 },
+      { name: 'Rising Pune Supergiant', shortCode: 'RPS', totalPurse: 1000, totalSlots: 5, foreignSlots: 2 },
+    ],
+    players: [{ name: 'Test Legend', set: 'Marquee', role: 'Batsman', basePrice: 100, nationality: 'Indian' }],
+  });
+  assert.equal(newSeason.snapshot.activeSeason.name, 'IPL 2016');
+  assert.equal(newSeason.snapshot.teams.length, 2);
+  assert.ok(newSeason.snapshot.teams.some((t) => t.short_code === 'GL'));
+
+  const switchedBack = await engine.switchSeason('season-ipl-2027');
+  assert.equal(switchedBack.snapshot.activeSeason.name, 'IPL 2027');
+  assert.equal(switchedBack.snapshot.state.status, 'completed');
+
   console.log('ALL AUCTION ENGINE TESTS PASSED');
 })();

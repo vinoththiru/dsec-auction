@@ -106,8 +106,34 @@ async function initDb() {
   const numType = USE_PG ? 'DOUBLE PRECISION' : 'REAL';
 
   await db.exec(`
+    CREATE TABLE IF NOT EXISTS seasons (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      year INTEGER,
+      is_active INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS season_states (
+      season_id TEXT PRIMARY KEY REFERENCES seasons(id),
+      status TEXT NOT NULL DEFAULT 'setup',
+      current_set_id TEXT,
+      current_player_id TEXT,
+      current_bid ${numType},
+      highest_bidder_team_id TEXT,
+      pending_bid_team_id TEXT,
+      pending_bid_amount ${numType},
+      bid_increment ${numType} NOT NULL DEFAULT 25,
+      timer_seconds INTEGER NOT NULL DEFAULT 60,
+      bid_deadline TEXT,
+      admin_pin TEXT NOT NULL DEFAULT '8689',
+      spectator_pin TEXT NOT NULL DEFAULT '5555',
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS sets (
       id TEXT PRIMARY KEY,
+      season_id TEXT,
       name TEXT NOT NULL,
       sort_order INTEGER NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending'
@@ -115,6 +141,7 @@ async function initDb() {
 
     CREATE TABLE IF NOT EXISTS teams (
       id TEXT PRIMARY KEY,
+      season_id TEXT,
       name TEXT NOT NULL,
       short_code TEXT NOT NULL,
       primary_color TEXT NOT NULL DEFAULT '#1e40af',
@@ -134,6 +161,7 @@ async function initDb() {
 
     CREATE TABLE IF NOT EXISTS players (
       id TEXT PRIMARY KEY,
+      season_id TEXT,
       name TEXT NOT NULL,
       set_id TEXT NOT NULL REFERENCES sets(id),
       original_set_id TEXT,
@@ -167,6 +195,7 @@ async function initDb() {
 
     CREATE TABLE IF NOT EXISTS bids_transactions (
       id TEXT PRIMARY KEY,
+      season_id TEXT,
       player_id TEXT NOT NULL,
       team_id TEXT,
       action TEXT NOT NULL,
@@ -176,6 +205,7 @@ async function initDb() {
 
     CREATE TABLE IF NOT EXISTS chat_messages (
       id TEXT PRIMARY KEY,
+      season_id TEXT,
       sender_label TEXT NOT NULL,
       sender_role TEXT NOT NULL,
       sender_color TEXT NOT NULL,
@@ -188,6 +218,11 @@ async function initDb() {
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS spectator_pin TEXT NOT NULL DEFAULT '5555'");
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS timer_seconds INTEGER NOT NULL DEFAULT 60");
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS bid_deadline TEXT");
+    await db.exec("ALTER TABLE sets ADD COLUMN IF NOT EXISTS season_id TEXT");
+    await db.exec("ALTER TABLE teams ADD COLUMN IF NOT EXISTS season_id TEXT");
+    await db.exec("ALTER TABLE players ADD COLUMN IF NOT EXISTS season_id TEXT");
+    await db.exec("ALTER TABLE bids_transactions ADD COLUMN IF NOT EXISTS season_id TEXT");
+    await db.exec("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS season_id TEXT");
   } else {
     // Safe migrations for existing local SQLite files
     const stateCols = (await db.all('PRAGMA table_info(auction_state)')).map((c) => c.name);
@@ -212,10 +247,22 @@ async function initDb() {
             initial_remaining_foreign_slots = remaining_foreign_slots
       `);
     }
+    if (!teamCols.includes('season_id')) {
+      await db.exec('ALTER TABLE teams ADD COLUMN season_id TEXT');
+    }
     const playerCols = (await db.all('PRAGMA table_info(players)')).map((c) => c.name);
     if (!playerCols.includes('original_set_id')) {
       await db.exec('ALTER TABLE players ADD COLUMN original_set_id TEXT');
       await db.exec('UPDATE players SET original_set_id = set_id');
+    }
+    if (!playerCols.includes('season_id')) {
+      await db.exec('ALTER TABLE players ADD COLUMN season_id TEXT');
+    }
+    for (const tbl of ['sets', 'bids_transactions', 'chat_messages']) {
+      const cols = (await db.all(`PRAGMA table_info(${tbl})`)).map((c) => c.name);
+      if (!cols.includes('season_id')) {
+        await db.exec(`ALTER TABLE ${tbl} ADD COLUMN season_id TEXT`);
+      }
     }
   }
 
@@ -229,6 +276,52 @@ async function initDb() {
   } else {
     await db.run("UPDATE auction_state SET admin_pin = '8689' WHERE id = 1 AND admin_pin = '1234'");
     await db.run("UPDATE auction_state SET timer_seconds = 60 WHERE id = 1 AND timer_seconds = 45");
+  }
+
+  // Ensure default season exists and backfill existing rows
+  let activeSeason = await db.get('SELECT * FROM seasons WHERE is_active = 1');
+  if (!activeSeason) {
+    const firstSeason = await db.get('SELECT * FROM seasons ORDER BY created_at ASC LIMIT 1');
+    if (firstSeason) {
+      await db.run('UPDATE seasons SET is_active = 1 WHERE id = ?', [firstSeason.id]);
+      activeSeason = firstSeason;
+    } else {
+      const defaultId = 'season-ipl-2027';
+      await db.run(
+        'INSERT INTO seasons (id, name, year, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
+        [defaultId, 'IPL 2027', 2027, new Date().toISOString()]
+      );
+      const legacy = await db.get('SELECT * FROM auction_state WHERE id = 1');
+      await db.run(
+        `INSERT INTO season_states (
+          season_id, status, current_set_id, current_player_id, current_bid,
+          highest_bidder_team_id, pending_bid_team_id, pending_bid_amount,
+          bid_increment, timer_seconds, bid_deadline, admin_pin, spectator_pin, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          defaultId,
+          legacy?.status || 'setup',
+          legacy?.current_set_id || null,
+          legacy?.current_player_id || null,
+          legacy?.current_bid ?? null,
+          legacy?.highest_bidder_team_id || null,
+          legacy?.pending_bid_team_id || null,
+          legacy?.pending_bid_amount ?? null,
+          legacy?.bid_increment ?? 25,
+          legacy?.timer_seconds ?? 60,
+          legacy?.bid_deadline || null,
+          legacy?.admin_pin || '8689',
+          legacy?.spectator_pin || '5555',
+          legacy?.updated_at || new Date().toISOString(),
+        ]
+      );
+      activeSeason = { id: defaultId };
+    }
+  }
+
+  // Backfill any rows missing season_id
+  for (const tbl of ['sets', 'teams', 'players', 'bids_transactions', 'chat_messages']) {
+    await db.run(`UPDATE ${tbl} SET season_id = ? WHERE season_id IS NULL`, [activeSeason.id]);
   }
 }
 
