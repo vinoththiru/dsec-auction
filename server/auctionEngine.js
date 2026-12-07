@@ -67,9 +67,15 @@ async function getActiveSeason(client = db) {
   return season;
 }
 
-async function getFullSnapshot(client = db) {
+async function getFullSnapshot(client = db, requestedSeasonId = null) {
   const seasons = await client.all('SELECT * FROM seasons ORDER BY year DESC, created_at ASC');
-  const activeSeason = await getActiveSeason(client);
+  let activeSeason = null;
+  if (requestedSeasonId) {
+    activeSeason = await client.get('SELECT * FROM seasons WHERE id = ?', [requestedSeasonId]);
+  }
+  if (!activeSeason) {
+    activeSeason = await getActiveSeason(client);
+  }
   const seasonId = activeSeason.id;
 
   const state = await client.get('SELECT * FROM season_states WHERE season_id = ?', [seasonId]);

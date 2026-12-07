@@ -213,9 +213,10 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, database: USE_PG ? 'postgresql' : 'sqlite' });
 });
 
-app.get('/api/state', async (_req, res) => {
+app.get('/api/state', async (req, res) => {
   try {
-    res.json(await engine.getFullSnapshot());
+    const seasonId = req.query.seasonId || null;
+    res.json(await engine.getFullSnapshot(undefined, seasonId));
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to read state' });
   }
@@ -223,14 +224,27 @@ app.get('/api/state', async (_req, res) => {
 
 app.post('/api/auth/verify', async (req, res) => {
   try {
-    const { role, teamId, pin, clientId } = req.body || {};
-    const snapshot = await engine.getFullSnapshot();
+    const { role, teamId, pin, clientId, seasonId } = req.body || {};
+    const snapshot = await engine.getFullSnapshot(undefined, seasonId || null);
+    const currentActive = snapshot.seasons.find((s) => s.is_active) || snapshot.activeSeason;
+
     if (role === 'auctioneer') {
       if (String(pin) === String(snapshot.state.admin_pin)) {
+        if (seasonId && currentActive && seasonId !== currentActive.id) {
+          const switched = await engine.switchSeason(seasonId);
+          const chatMessages = await engine.getRecentChatMessages();
+          broadcast(switched.event, { ...switched.payload, chatMessages }, switched.snapshot);
+        }
         const token = signToken({ role: 'auctioneer' });
         return res.json({ ok: true, role: 'auctioneer', token });
       }
       return res.status(401).json({ error: 'Invalid Auctioneer PIN' });
+    }
+
+    if (seasonId && currentActive && seasonId !== currentActive.id) {
+      return res.status(400).json({
+        error: `${snapshot.activeSeason?.name || 'Selected season'} is not active right now. Ask the Auctioneer to switch to it.`,
+      });
     }
     if (role === 'team') {
       const team = snapshot.teams.find((t) => t.id === teamId);

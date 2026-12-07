@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Shield, Users, Eye, Lock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Shield, Users, Eye, Lock, Calendar } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
@@ -12,12 +12,42 @@ function getClientId() {
   return cid;
 }
 
-export default function RoleLoginModal({ teams, onLogin }) {
+export default function RoleLoginModal({
+  teams: initialTeams,
+  seasons = [],
+  activeSeason,
+  onLogin,
+}) {
+  const [selectedSeasonId, setSelectedSeasonId] = useState(
+    activeSeason?.id || seasons[0]?.id || ''
+  );
+  const [teams, setTeams] = useState(initialTeams || []);
   const [selectedRole, setSelectedRole] = useState('auctioneer');
-  const [selectedTeamId, setSelectedTeamId] = useState(teams[0]?.id || '');
+  const [selectedTeamId, setSelectedTeamId] = useState(initialTeams[0]?.id || '');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!selectedSeasonId && activeSeason?.id) {
+      setSelectedSeasonId(activeSeason.id);
+    }
+  }, [activeSeason, selectedSeasonId]);
+
+  const handleSeasonSelect = async (seasonId) => {
+    setSelectedSeasonId(seasonId);
+    setError('');
+    try {
+      const res = await fetch(`/api/state?seasonId=${encodeURIComponent(seasonId)}`);
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.teams)) {
+        setTeams(data.teams);
+        setSelectedTeamId(data.teams[0]?.id || '');
+      }
+    } catch {
+      // ignore preview error
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,6 +63,7 @@ export default function RoleLoginModal({ teams, onLogin }) {
           teamId: selectedRole === 'team' ? selectedTeamId || teams[0]?.id : undefined,
           pin,
           clientId,
+          seasonId: selectedSeasonId || undefined,
         }),
       });
       const data = await res.json();
@@ -61,8 +92,40 @@ export default function RoleLoginModal({ teams, onLogin }) {
           <h1 className="text-4xl font-black tracking-tight text-white">
             DSEC <span className="text-amber-400">AUCTION</span>
           </h1>
-          <p className="text-slate-400 text-sm mt-2">Select your role to enter the auction room</p>
+          <p className="text-slate-400 text-sm mt-2">Select your season &amp; role to enter the auction room</p>
         </div>
+
+        {seasons.length > 0 && (
+          <div className="mb-5">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-amber-400" />
+              Select Auction Season / Year
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {seasons.map((s) => {
+                const isSelected = selectedSeasonId === s.id;
+                const isLiveActive = activeSeason?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleSeasonSelect(s.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      isSelected
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                        : 'border-white/10 bg-slate-800/60 text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    {isLiveActive && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" title="Currently Active" />
+                    )}
+                    <span>{s.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-3 mb-6">
           <button

@@ -179,7 +179,14 @@ export default function App() {
   }
 
   if (!session) {
-    return <RoleLoginModal teams={snapshot.teams} onLogin={handleLogin} />;
+    return (
+      <RoleLoginModal
+        teams={snapshot.teams}
+        seasons={snapshot.seasons || []}
+        activeSeason={snapshot.activeSeason}
+        onLogin={handleLogin}
+      />
+    );
   }
 
   const { state } = snapshot;
