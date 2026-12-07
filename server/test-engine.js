@@ -79,46 +79,42 @@ const engine = require('./auctionEngine');
   assert.equal(ccRefunded.remaining_foreign_slots, 1);
   assert.equal(undoneSale.snapshot.state.current_player_id, activePlayer.id);
 
-  // Re-finalize SOLD so set completes cleanly
-  await engine.finalizePlayerSale();
-
-  const eliteSet = sold.snapshot.sets.find((s) => s.name === 'Elite Set');
+  // Re-finalize SOLD -> Elite Set completes and automatically advances to Set 2!
+  const sold2 = await engine.finalizePlayerSale();
+  assert.equal(sold2.event, 'PLAYER_SOLD');
+  const eliteSet = sold2.snapshot.sets.find((s) => s.name === 'Elite Set');
   assert.equal(eliteSet.status, 'completed');
+  const set2 = sold2.snapshot.sets.find((s) => s.name === 'Set 2');
+  assert.equal(sold2.snapshot.state.current_set_id, set2.id);
+  assert.equal(sold2.snapshot.state.current_player_id, null);
 
-  // 5. Advance to Set 2 -> activates Set 2 ready for random draw
-  const adv = await engine.advanceSet();
-  assert.equal(adv.event, 'SET_ADVANCED');
-  assert.equal(adv.snapshot.state.current_player_id, null);
-
+  // 5. Draw Player B in Set 2
   const drawnB = await engine.drawNextPlayer();
   const playerB = drawnB.snapshot.players.find((p) => p.id === drawnB.snapshot.state.current_player_id);
   assert.equal(playerB.name, 'Player B');
 
-  // 6. Finalize Player B with no bids -> moves to 'Unsold Players' set for re-auction
+  // 6. Finalize Player B with no bids -> moves to 'Unsold Players' and automatically advances to 'Unsold Players'
   const unsold = await engine.finalizePlayerSale();
   assert.equal(unsold.event, 'PLAYER_UNSOLD');
   assert.equal(unsold.payload.movedToUnsoldSet, true);
-  assert.ok(unsold.snapshot.sets.some((s) => s.name === 'Unsold Players'));
+  const unsoldSet = unsold.snapshot.sets.find((s) => s.name === 'Unsold Players');
+  assert.ok(unsoldSet);
+  assert.equal(unsold.snapshot.state.current_set_id, unsoldSet.id);
 
-  // 7. Advance set -> enters 'Unsold Players', then draw Player B again
-  const reAuction = await engine.advanceSet();
-  assert.equal(reAuction.event, 'SET_ADVANCED');
+  // 7. Draw Player B again in 'Unsold Players'
   const drawnAgain = await engine.drawNextPlayer();
   assert.equal(
     drawnAgain.snapshot.players.find((p) => p.id === drawnAgain.snapshot.state.current_player_id).name,
     'Player B'
   );
 
-  // 8. Finalize Player B with no bids in 'Unsold Players' -> permanently unsold
+  // 8. Finalize Player B with no bids in 'Unsold Players' -> permanently unsold and auction auto-completes!
   const finalUnsold = await engine.finalizePlayerSale();
   assert.equal(finalUnsold.event, 'PLAYER_UNSOLD');
   assert.equal(finalUnsold.payload.movedToUnsoldSet, false);
+  assert.equal(finalUnsold.payload.auctionCompleted, true);
   assert.equal(finalUnsold.snapshot.players.find((p) => p.name === 'Player B').status, 'unsold');
-
-  // 9. Advance set when no more sets -> completes auction
-  const done = await engine.advanceSet();
-  assert.equal(done.event, 'AUCTION_COMPLETED');
-  assert.equal(done.snapshot.state.status, 'completed');
+  assert.equal(finalUnsold.snapshot.state.status, 'completed');
 
   console.log('ALL AUCTION ENGINE TESTS PASSED');
 })();

@@ -13,6 +13,7 @@ export const DEFAULT_TEAM_BID_AUDIO = {
 export const DEFAULT_EVENT_AUDIO = {
   START: '/audio/auction-start.mp3',
   DRAW: '/audio/player-draw.mp3',
+  DRAW_2: '/audio/player-draw-2.mp3',
   SOLD: '/audio/player-sold.mp3',
   UNSOLD_SOLD: '/audio/unsold-sold.mp3',
   UNSOLD_1: '/audio/player-unsold.mp3',
@@ -241,8 +242,14 @@ class SoundFX {
 
   playDraw() {
     if (this.settings.muteAll || this.settings.muteSystem) return;
-    const src = this.settings.customOverrides?.DRAW || DEFAULT_EVENT_AUDIO.DRAW;
-    this._playClip(src, null, () => this._playSynthDraw());
+    const override = this.settings.customOverrides?.DRAW;
+    if (override) {
+      this._playClip(override, null, () => this._playSynthDraw());
+      return;
+    }
+    const clips = [DEFAULT_EVENT_AUDIO.DRAW, DEFAULT_EVENT_AUDIO.DRAW_2];
+    const chosen = clips[Math.floor(Math.random() * clips.length)];
+    this._playClip(chosen, null, () => this._playSynthDraw());
   }
 
   playSold() {

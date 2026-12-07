@@ -632,6 +632,26 @@ async function clearPendingBid() {
   });
 }
 
+async function advanceAfterSetCompleted(tx, completedSetId) {
+  await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [completedSetId]);
+  const nextSet = await tx.get(
+    "SELECT * FROM sets WHERE status IN ('pending', 'skipped') AND name != 'Retained' ORDER BY sort_order ASC LIMIT 1"
+  );
+  if (nextSet) {
+    await tx.run("UPDATE sets SET status = 'active' WHERE id = ?", [nextSet.id]);
+    await tx.run('UPDATE auction_state SET current_set_id = ?, updated_at = ? WHERE id = 1', [
+      nextSet.id,
+      nowIso(),
+    ]);
+    return { nextSetId: nextSet.id, auctionCompleted: false };
+  }
+  await tx.run(
+    "UPDATE auction_state SET status = 'completed', current_set_id = NULL, updated_at = ? WHERE id = 1",
+    [nowIso()]
+  );
+  return { nextSetId: null, auctionCompleted: true };
+}
+
 async function finalizePlayerSale() {
   return withTx(async (tx) => {
     const state = await tx.getForUpdate('SELECT * FROM auction_state WHERE id = 1');
@@ -682,8 +702,12 @@ async function finalizePlayerSale() {
       );
       const remainingInSet = Number(remRow.cnt);
 
+      let nextSetId = null;
+      let auctionCompleted = false;
       if (remainingInSet === 0) {
-        await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [state.current_set_id]);
+        const adv = await advanceAfterSetCompleted(tx, state.current_set_id);
+        nextSetId = adv.nextSetId;
+        auctionCompleted = adv.auctionCompleted;
       }
 
       return {
@@ -693,6 +717,8 @@ async function finalizePlayerSale() {
           playerName: player.name,
           movedToUnsoldSet: !isAlreadyUnsoldRound,
           setCompleted: remainingInSet === 0,
+          nextSetId,
+          auctionCompleted,
         },
         snapshot: await getFullSnapshot(tx),
       };
@@ -756,8 +782,12 @@ async function finalizePlayerSale() {
     );
     const remainingInSet = Number(remRow.cnt);
 
+    let nextSetId = null;
+    let auctionCompleted = false;
     if (remainingInSet === 0) {
-      await tx.run("UPDATE sets SET status = 'completed' WHERE id = ?", [state.current_set_id]);
+      const adv = await advanceAfterSetCompleted(tx, state.current_set_id);
+      nextSetId = adv.nextSetId;
+      auctionCompleted = adv.auctionCompleted;
     }
 
     const soldSetRow = await tx.get('SELECT name FROM sets WHERE id = ?', [player.set_id]);
@@ -780,6 +810,8 @@ async function finalizePlayerSale() {
         totalSlots: team.total_slots,
         foreignSlotLimit: team.foreign_slot_limit,
         setCompleted: remainingInSet === 0,
+        nextSetId,
+        auctionCompleted,
       },
       snapshot: await getFullSnapshot(tx),
     };
@@ -856,6 +888,16 @@ async function undoLastAction() {
     }
 
     const restoreSetId = player.original_set_id || player.set_id;
+    if (state.current_set_id && state.current_set_id !== restoreSetId) {
+      const curRem = await tx.get(
+        "SELECT COUNT(*) AS cnt FROM players WHERE set_id = ? AND status = 'available'",
+        [state.current_set_id]
+      );
+      await tx.run('UPDATE sets SET status = ? WHERE id = ?', [
+        Number(curRem.cnt) > 0 ? 'pending' : 'completed',
+        state.current_set_id,
+      ]);
+    }
     await tx.run(
       "UPDATE players SET set_id = ?, status = 'on_block', sold_price = NULL, sold_to_team_id = NULL WHERE id = ?",
       [restoreSetId, player.id]
