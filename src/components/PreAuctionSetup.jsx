@@ -212,12 +212,15 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      {/* Season Switcher Bar */}
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+      {/* Active Season Bar (locked to login selection) */}
+      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Calendar className="w-4 h-4 text-amber-400" />
-            <span>Auction Seasons</span>
+            <span>Active Season:</span>
+            <span className="px-3 py-1 rounded-lg border border-amber-400/50 bg-amber-500/15 text-amber-300 text-xs font-extrabold">
+              {activeSeason?.name || 'IPL'}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -237,39 +240,6 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
               {showNewSeason ? 'Cancel New Season' : 'Add New Year / Season'}
             </button>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {seasons.map((s) => {
-            const isActive = activeSeason?.id === s.id;
-            return (
-              <div key={s.id} className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={busy || isActive}
-                  onClick={() => handleSwitchSeason(s.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    isActive
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                      : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/30 hover:text-white'
-                  }`}
-                >
-                  {s.name}
-                </button>
-                {!isActive && seasons.length > 1 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleDeleteSeason(s.id, s.name)}
-                    title={`Delete ${s.name}`}
-                    className="p-1.5 rounded-lg bg-slate-800/70 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
         </div>
       </div>
 

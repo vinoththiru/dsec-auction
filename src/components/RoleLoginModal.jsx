@@ -101,29 +101,17 @@ export default function RoleLoginModal({
               <Calendar className="w-3.5 h-3.5 text-amber-400" />
               Select Auction Season / Year
             </label>
-            <div className="flex flex-wrap gap-2">
-              {seasons.map((s) => {
-                const isSelected = selectedSeasonId === s.id;
-                const isLiveActive = activeSeason?.id === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => handleSeasonSelect(s.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      isSelected
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                        : 'border-white/10 bg-slate-800/60 text-slate-300 hover:border-white/25'
-                    }`}
-                  >
-                    {isLiveActive && (
-                      <span className="w-2 h-2 rounded-full bg-emerald-400" title="Currently Active" />
-                    )}
-                    <span>{s.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <select
+              value={selectedSeasonId || ''}
+              onChange={(e) => handleSeasonSelect(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-800/90 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+            >
+              {seasons.map((s) => (
+                <option key={s.id} value={s.id} className="bg-slate-900 text-white">
+                  {s.name}{activeSeason?.id === s.id ? ' (Active)' : ''}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
