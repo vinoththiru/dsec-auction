@@ -15,6 +15,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [hammerEvent, setHammerEvent] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [auctioneerViewingSetup, setAuctioneerViewingSetup] = useState(false);
+  const [exitPrompt, setExitPrompt] = useState(null);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
   const [muted, setMuted] = useState(() => soundFx.muted);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -23,6 +25,7 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([]);
   const wsRef = useRef(null);
   const voiceSignalRef = useRef(null);
+  const allowExitRef = useRef(false);
   const [session, setSession] = useState(() => {
     try {
       const saved = sessionStorage.getItem('dsec_auction_session');
@@ -34,13 +37,14 @@ export default function App() {
 
   const handleLogin = (sess) => {
     setSession(sess);
+    setAuctioneerViewingSetup(false);
     sessionStorage.setItem('dsec_auction_session', JSON.stringify(sess));
     if (sess.role === 'team') {
       soundFx.playStartAuction();
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     if (session?.role === 'team' && session?.teamId && session?.clientId) {
       fetch('/api/auth/logout', {
         method: 'POST',
@@ -49,8 +53,10 @@ export default function App() {
       }).catch(() => {});
     }
     setSession(null);
+    setAuctioneerViewingSetup(false);
+    setShowSummary(false);
     sessionStorage.removeItem('dsec_auction_session');
-  };
+  }, [session]);
 
   useEffect(() => {
     soundFx.preloadAll();
@@ -104,8 +110,9 @@ export default function App() {
           if (event === 'SET_ADVANCED') soundFx.playSetAdvance();
         } else if (event === 'BID_CONFIRMED' || event === 'BID_PENDING') {
           soundFx.playBid(payload?.teamShortCode);
-        } else if (event === 'AUCTION_STARTED') {
-          soundFx.playStartAuction();
+        } else if (event === 'AUCTION_STARTED' || event === 'AUCTION_RESUMED') {
+          setAuctioneerViewingSetup(false);
+          if (event === 'AUCTION_STARTED') soundFx.playStartAuction();
         }
       } catch {
         // ignore malformed message
@@ -142,6 +149,9 @@ export default function App() {
           setSnapshot((prev) => (prev ? { ...prev, state: data.payload.state } : prev));
         }
       }
+      if (url === '/api/auction/start') {
+        setAuctioneerViewingSetup(false);
+      }
       return data;
     } finally {
       setIsSyncing(false);
@@ -166,6 +176,103 @@ export default function App() {
     }
   }, []);
 
+  const currentStage = !session
+    ? 'login'
+    : session.role === 'auctioneer' && (snapshot?.state?.status === 'setup' || auctioneerViewingSetup)
+    ? 'setup'
+    : 'auction';
+
+  // Keep a history guard entry so browser Back triggers confirmation instead of closing the site
+  useEffect(() => {
+    if (!snapshot) return;
+    if (window.history.state?.dsecStage !== currentStage) {
+      window.history.pushState({ dsecStage: currentStage }, '');
+    }
+  }, [currentStage, snapshot]);
+
+  useEffect(() => {
+    if (!snapshot) return undefined;
+
+    const onPopState = () => {
+      if (allowExitRef.current) return;
+      // Re-push guard immediately so user stays on current view until confirming
+      window.history.pushState({ dsecStage: currentStage }, '');
+
+      if (currentStage === 'auction' && session?.role === 'auctioneer') {
+        setExitPrompt({
+          title: 'Back to Start Auction Page?',
+          message: 'Do you want to exit the live auction view and return to the Start Auction (Setup) page?',
+          confirmLabel: 'Go to Setup Page',
+          onConfirm: () => {
+            setShowSummary(false);
+            setAuctioneerViewingSetup(true);
+            setExitPrompt(null);
+          },
+        });
+      } else if (currentStage === 'setup' || (currentStage === 'auction' && session)) {
+        setExitPrompt({
+          title: 'Exit to Login Page?',
+          message: 'Do you want to log out of your current session and return to the Login page?',
+          confirmLabel: 'Exit to Login',
+          onConfirm: () => {
+            setExitPrompt(null);
+            handleLogout();
+          },
+        });
+      } else {
+        setExitPrompt({
+          title: 'Exit DSEC Auction?',
+          message: 'Do you want to exit the website?',
+          confirmLabel: 'Exit Website',
+          onConfirm: () => {
+            setExitPrompt(null);
+            allowExitRef.current = true;
+            window.history.go(-2);
+          },
+        });
+      }
+    };
+
+    const onBeforeUnload = (e) => {
+      if (session && !allowExitRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [currentStage, session, snapshot, handleLogout]);
+
+  const exitConfirmModal = exitPrompt && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900 p-6 shadow-2xl space-y-4">
+        <h3 className="text-lg font-black text-white">{exitPrompt.title}</h3>
+        <p className="text-sm text-slate-300">{exitPrompt.message}</p>
+        <div className="flex items-center justify-end gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={() => setExitPrompt(null)}
+            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+          >
+            Stay Here
+          </button>
+          <button
+            type="button"
+            onClick={exitPrompt.onConfirm}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white cursor-pointer"
+          >
+            {exitPrompt.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (!snapshot) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-slate-300 text-sm gap-4">
@@ -180,12 +287,15 @@ export default function App() {
 
   if (!session) {
     return (
-      <RoleLoginModal
-        teams={snapshot.teams}
-        seasons={snapshot.seasons || []}
-        activeSeason={snapshot.activeSeason}
-        onLogin={handleLogin}
-      />
+      <>
+        <RoleLoginModal
+          teams={snapshot.teams}
+          seasons={snapshot.seasons || []}
+          activeSeason={snapshot.activeSeason}
+          onLogin={handleLogin}
+        />
+        {exitConfirmModal}
+      </>
     );
   }
 
@@ -289,8 +399,18 @@ export default function App() {
 
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+              onClick={() =>
+                setExitPrompt({
+                  title: 'Exit to Login Page?',
+                  message: 'Do you want to log out and return to the Login page?',
+                  confirmLabel: 'Exit to Login',
+                  onConfirm: () => {
+                    setExitPrompt(null);
+                    handleLogout();
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" /> Switch Role
             </button>
@@ -317,7 +437,7 @@ export default function App() {
               setShowSummary(false);
             }}
           />
-        ) : state.status === 'setup' ? (
+        ) : state.status === 'setup' || (isAuctioneer && auctioneerViewingSetup) ? (
           isAuctioneer ? (
             <PreAuctionSetup snapshot={snapshot} onAction={performAction} />
           ) : (
@@ -347,6 +467,7 @@ export default function App() {
           onSettingsChange={(s) => setMuted(Boolean(s.muteAll))}
         />
       )}
+      {exitConfirmModal}
     </div>
   );
 }
