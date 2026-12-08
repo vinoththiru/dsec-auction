@@ -24,6 +24,37 @@ const ROLE_COLORS = {
   Bowler: 'bg-rose-500/20 text-rose-300 border-rose-400/30',
 };
 
+const SLOT_DEFAULT_ROLES = [
+  'Batsman',
+  'Batsman',
+  'Batsman',
+  'Batsman',
+  'Batsman',
+  'WK',
+  'All-rounder',
+  'All-rounder',
+  'Bowler',
+  'Bowler',
+  'Bowler',
+];
+
+const SHORT_ROLE_OPTIONS = [
+  { key: 'Batsman', label: 'BAT' },
+  { key: 'WK', label: 'WK' },
+  { key: 'All-rounder', label: 'AR' },
+  { key: 'Bowler', label: 'BOWL' },
+];
+
+function normalizeRole(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || s === 'retained') return null;
+  if (s.includes('wk') || s.includes('keeper')) return 'WK';
+  if (s.includes('all') || s === 'ar') return 'All-rounder';
+  if (s.includes('bowl') || s.includes('pacer') || s.includes('spin')) return 'Bowler';
+  if (s.includes('bat')) return 'Batsman';
+  return null;
+}
+
 export default function PlayingXIModal({ team, players, seasonId, onClose }) {
   const storageKey = `dsec_playing_xi_${seasonId || 'default'}_${team.id}`;
 
@@ -58,6 +89,15 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
     }
   });
 
+  const [customRoles, setCustomRoles] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      return saved?.customRoles && typeof saved.customRoles === 'object' ? saved.customRoles : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [roleFilter, setRoleFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [dragOverTarget, setDragOverTarget] = useState(null);
@@ -71,11 +111,20 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ xiSlots, impactSlot }));
+      localStorage.setItem(storageKey, JSON.stringify({ xiSlots, impactSlot, customRoles }));
     } catch {
       // ignore storage quota errors
     }
-  }, [storageKey, xiSlots, impactSlot]);
+  }, [storageKey, xiSlots, impactSlot, customRoles]);
+
+  const getEffectiveRole = (player, xiIndex = null) => {
+    if (!player) return 'Batsman';
+    if (customRoles[player.id]) return customRoles[player.id];
+    const fromDb = normalizeRole(player.role) || normalizeRole(player.stats?.Role || player.stats?.role);
+    if (fromDb) return fromDb;
+    if (xiIndex != null && SLOT_DEFAULT_ROLES[xiIndex]) return SLOT_DEFAULT_ROLES[xiIndex];
+    return null;
+  };
 
   const playerById = useMemo(() => new Map(squadPlayers.map((p) => [p.id, p])), [squadPlayers]);
 
@@ -228,7 +277,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
         ctx.fillStyle = '#38bdf8';
         ctx.font = '700 17px system-ui, -apple-system, sans-serif';
-        ctx.fillText(`${pl.role}  •  ${formatCr(pl.sold_price || pl.base_price)}`, x + 88, y + 114);
+        ctx.fillText(`${getEffectiveRole(pl, i)}  •  ${formatCr(pl.sold_price || pl.base_price)}`, x + 88, y + 114);
       } else {
         ctx.fillStyle = '#475569';
         ctx.font = '700 22px system-ui, -apple-system, sans-serif';
@@ -272,7 +321,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
       ctx.fillStyle = '#fbbf24';
       ctx.font = '700 17px system-ui, -apple-system, sans-serif';
       ctx.fillText(
-        `${impactPlayer.role}  •  ${formatCr(impactPlayer.sold_price || impactPlayer.base_price)}`,
+        `${getEffectiveRole(impactPlayer) || impactPlayer.role}  •  ${formatCr(impactPlayer.sold_price || impactPlayer.base_price)}`,
         impX + 120,
         impY + 114
       );
@@ -320,9 +369,12 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
   const xiFilledPlayers = xiSlots.map((id) => (id ? playerById.get(id) : null)).filter(Boolean);
   const impactPlayer = impactSlot ? playerById.get(impactSlot) : null;
   const xiOverseasCount = xiFilledPlayers.filter((p) => p.is_overseas).length;
-  const roleCounts = xiFilledPlayers.reduce(
-    (acc, p) => {
-      acc[p.role] = (acc[p.role] || 0) + 1;
+  const roleCounts = xiSlots.reduce(
+    (acc, id, idx) => {
+      const pl = id ? playerById.get(id) : null;
+      if (!pl) return acc;
+      const role = getEffectiveRole(pl, idx) || 'Batsman';
+      acc[role] = (acc[role] || 0) + 1;
       return acc;
     },
     { Batsman: 0, WK: 0, 'All-rounder': 0, Bowler: 0 }
@@ -330,11 +382,12 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const filteredSquad = squadPlayers.filter((p) => {
-    const matchesRole = roleFilter === 'All' || p.role === roleFilter;
+    const effRole = getEffectiveRole(p) || p.role;
+    const matchesRole = roleFilter === 'All' || effRole === roleFilter;
     const matchesSearch =
       !trimmedSearch ||
       p.name.toLowerCase().includes(trimmedSearch) ||
-      p.role.toLowerCase().includes(trimmedSearch);
+      String(effRole).toLowerCase().includes(trimmedSearch);
     return matchesRole && matchesSearch;
   });
 
@@ -493,17 +546,42 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                               </span>
                             ) : null}
                           </div>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span
-                              className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${
-                                ROLE_COLORS[player.role] || 'bg-slate-800 text-slate-300 border-white/10'
-                              }`}
-                            >
-                              {player.role}
-                            </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {(() => {
+                              const effRole = getEffectiveRole(player);
+                              return (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${
+                                    ROLE_COLORS[effRole] || 'bg-slate-800 text-slate-300 border-white/10'
+                                  }`}
+                                >
+                                  {effRole || player.role}
+                                </span>
+                              );
+                            })()}
                             <span className="text-[10px] text-slate-400 font-semibold">
                               {formatCr(player.sold_price || player.base_price)}
                             </span>
+                            {!normalizeRole(player.role) && (
+                              <div className="flex items-center gap-0.5 ml-1" onClick={(e) => e.stopPropagation()}>
+                                {SHORT_ROLE_OPTIONS.map((opt) => (
+                                  <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() =>
+                                      setCustomRoles((prev) => ({ ...prev, [player.id]: opt.key }))
+                                    }
+                                    className={`px-1 py-0.2 rounded text-[9px] font-black cursor-pointer ${
+                                      customRoles[player.id] === opt.key
+                                        ? 'bg-amber-500 text-slate-950'
+                                        : 'bg-slate-800 text-slate-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -576,7 +654,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                               ) : null}
                             </div>
                             <div className="text-[10px] text-slate-400 font-semibold">
-                              {player.role} • {SLOT_HINTS[idx]}
+                              {getEffectiveRole(player, idx)} • {SLOT_HINTS[idx]}
                             </div>
                           </div>
                         ) : (
