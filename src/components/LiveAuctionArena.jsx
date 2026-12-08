@@ -8,11 +8,13 @@ import {
   Search,
   Zap,
   Clock,
+  ClipboardList,
 } from 'lucide-react';
 import PlayerSpotlightCard from './PlayerSpotlightCard';
 import TeamLedgerGrid from './TeamLedgerGrid';
 import TeamBadge from './TeamBadge';
 import SetPlayersModal from './SetPlayersModal';
+import PlayingXIModal from './PlayingXIModal';
 import { formatCr } from '../utils/formatPrice';
 import { soundFx } from '../utils/soundFx';
 
@@ -50,6 +52,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
   const [error, setError] = useState('');
   const [inFlight, setInFlight] = useState(false);
   const [selectedSetId, setSelectedSetId] = useState(null);
+  const [showPlayingXI, setShowPlayingXI] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const { state, sets, teams, players } = snapshot;
@@ -392,7 +395,15 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
             </div>
           </div>
 
-          <div className="w-full sm:w-auto">
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowPlayingXI(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-3 sm:py-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-lg transition-all duration-150 cursor-pointer"
+            >
+              <ClipboardList className="w-4 h-4" />
+              Playing XI + Impact
+            </button>
             {state.pending_bid_team_id === myTeam.id ? (
               <div className="px-5 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-bold text-center">
                 Bid {formatCr(state.pending_bid_amount)} Sent
@@ -437,6 +448,15 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
           hasActivePlayer={Boolean(state.current_player_id)}
           onMoveToSet={(setId) => exec('/api/auction/switch-set', { setId })}
           onClose={() => setSelectedSetId(null)}
+        />
+      )}
+
+      {showPlayingXI && myTeam && (
+        <PlayingXIModal
+          team={myTeam}
+          players={players}
+          seasonId={snapshot.activeSeason?.id}
+          onClose={() => setShowPlayingXI(false)}
         />
       )}
     </div>

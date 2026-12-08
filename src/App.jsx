@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings } from 'lucide-react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList } from 'lucide-react';
 import RoleLoginModal from './components/RoleLoginModal';
 import PreAuctionSetup from './components/PreAuctionSetup';
 import LiveAuctionArena from './components/LiveAuctionArena';
@@ -8,6 +8,7 @@ import SoldHammerOverlay from './components/SoldHammerOverlay';
 import VoiceRoomBar from './components/VoiceRoomBar';
 import LiveChatDrawer from './components/LiveChatDrawer';
 import AudioSettingsModal from './components/AudioSettingsModal';
+import PlayingXIModal from './components/PlayingXIModal';
 import { soundFx } from './utils/soundFx';
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [hammerEvent, setHammerEvent] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [showPlayingXIHeader, setShowPlayingXIHeader] = useState(false);
   const [auctioneerViewingSetup, setAuctioneerViewingSetup] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(null);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
@@ -294,7 +296,15 @@ export default function App() {
           activeSeason={snapshot.activeSeason}
           onLogin={handleLogin}
         />
-        {exitConfirmModal}
+        {showPlayingXIHeader && myTeam && (
+        <PlayingXIModal
+          team={myTeam}
+          players={snapshot.players}
+          seasonId={snapshot.activeSeason?.id}
+          onClose={() => setShowPlayingXIHeader(false)}
+        />
+      )}
+      {exitConfirmModal}
       </>
     );
   }
@@ -370,6 +380,17 @@ export default function App() {
             >
               {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
             </button>
+
+            {session.role === 'team' && myTeam && (
+              <button
+                type="button"
+                onClick={() => setShowPlayingXIHeader(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Playing XI</span>
+              </button>
+            )}
 
             {state.status !== 'setup' && (
               <button
@@ -465,6 +486,14 @@ export default function App() {
           teams={snapshot.teams}
           onClose={() => setShowAudioSettings(false)}
           onSettingsChange={(s) => setMuted(Boolean(s.muteAll))}
+        />
+      )}
+      {showPlayingXIHeader && myTeam && (
+        <PlayingXIModal
+          team={myTeam}
+          players={snapshot.players}
+          seasonId={snapshot.activeSeason?.id}
+          onClose={() => setShowPlayingXIHeader(false)}
         />
       )}
       {exitConfirmModal}
