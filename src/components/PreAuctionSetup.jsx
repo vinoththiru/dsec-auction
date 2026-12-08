@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import TeamBadge from './TeamBadge';
+import TeamSquadModal from './TeamSquadModal';
 import { formatCr } from '../utils/formatPrice';
 import {
   parsePlayersFile,
@@ -28,6 +29,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   const [busy, setBusy] = useState(false);
   const [showNewSeason, setShowNewSeason] = useState(false);
   const [showSeasonTools, setShowSeasonTools] = useState(false);
+  const [selectedSquadTeamId, setSelectedSquadTeamId] = useState(null);
 
   const [seasonName, setSeasonName] = useState('');
   const [seasonYear, setSeasonYear] = useState('');
@@ -751,6 +753,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                 {auctionSets.length} Sets
               </span>
               <span className="font-semibold text-white">{snapshot.teams.length} Teams</span>
+              <span className="text-xs text-slate-400">(Click any team to view current squad)</span>
             </div>
             <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
               Ready to Start
@@ -758,26 +761,47 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-            {snapshot.teams.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-white/10">
-                <TeamBadge team={t} size="md" />
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-white truncate">{t.name}</div>
-                  <div className="text-xs text-emerald-400 font-semibold">
-                    {formatCr(t.remaining_purse)} left
+            {snapshot.teams.map((t) => {
+              const teamCount = snapshot.players.filter(
+                (p) => p.sold_to_team_id === t.id && (p.status === 'sold' || p.status === 'retained')
+              ).length;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSelectedSquadTeamId(t.id)}
+                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/10 hover:border-amber-400/50 transition cursor-pointer group"
+                >
+                  <TeamBadge team={t} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-white truncate group-hover:text-amber-300 transition">
+                      {t.name}
+                    </div>
+                    <div className="text-xs text-emerald-400 font-semibold">
+                      {formatCr(t.remaining_purse)} left
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {teamCount} squad • {t.remaining_slots} open • PIN: {t.access_pin}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    {t.remaining_slots} slots • {t.remaining_foreign_slots} OS • PIN: {t.access_pin}
-                  </div>
-                </div>
-              </div>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
         <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-8 text-center text-sm text-slate-400">
           No auction data loaded for this season yet.
         </div>
+      )}
+
+      {selectedSquadTeamId && (
+        <TeamSquadModal
+          team={snapshot.teams.find((t) => t.id === selectedSquadTeamId)}
+          players={snapshot.players}
+          retainedSetId={retainedSetId}
+          onClose={() => setSelectedSquadTeamId(null)}
+        />
       )}
     </div>
   );
