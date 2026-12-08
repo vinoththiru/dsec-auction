@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, GripVertical, Sparkles, RotateCcw, Shield, Zap, AlertTriangle } from 'lucide-react';
+import { X, GripVertical, Download, RotateCcw, Shield, Zap, AlertTriangle, Search } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
@@ -59,6 +59,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
   });
 
   const [roleFilter, setRoleFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [dragOverTarget, setDragOverTarget] = useState(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
 
@@ -120,11 +121,181 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
     }
   };
 
-  const handleAutoFill = () => {
-    const filled = squadPlayers.slice(0, 11).map((p) => p.id);
-    while (filled.length < 11) filled.push(null);
-    setXiSlots(filled);
-    setImpactSlot(squadPlayers[11]?.id || null);
+  const handleExportJpg = () => {
+    const width = 1080;
+    const height = 1320;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const primary = team.primary_color || '#1d4ed8';
+    const secondary = team.secondary_color || '#fbbf24';
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, width, height);
+    bg.addColorStop(0, '#020617');
+    bg.addColorStop(0.55, '#0f172a');
+    bg.addColorStop(1, '#020617');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Top accent bar
+    ctx.fillStyle = primary;
+    ctx.fillRect(0, 0, width, 12);
+
+    // Header box
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.beginPath();
+    ctx.roundRect(40, 36, width - 80, 124, 20);
+    ctx.fill();
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Team short code badge
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.roundRect(64, 58, 84, 80, 16);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 28px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(team.short_code || 'XI', 106, 98);
+
+    // Title
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 34px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`${team.name}`, 170, 92);
+
+    ctx.fillStyle = secondary;
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `PLAYING XI + IMPACT PLAYER  •  XI: ${xiFilledPlayers.length}/11  •  OS: ${xiOverseasCount}/4`,
+      170,
+      128
+    );
+
+    // Draw 11 XI slots in 2 columns (6 left, 5 right + summary)
+    const startY = 188;
+    const colW = 485;
+    const rowH = 148;
+    const gapX = 30;
+    const gapY = 16;
+
+    for (let i = 0; i < 11; i++) {
+      const col = i < 6 ? 0 : 1;
+      const row = i < 6 ? i : i - 6;
+      const x = 40 + col * (colW + gapX);
+      const y = startY + row * (rowH + gapY);
+      const pl = xiSlots[i] ? playerById.get(xiSlots[i]) : null;
+
+      ctx.fillStyle = pl ? 'rgba(30, 41, 59, 0.92)' : 'rgba(15, 23, 42, 0.65)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, colW, rowH, 16);
+      ctx.fill();
+      ctx.strokeStyle = pl ? 'rgba(52, 211, 153, 0.55)' : 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Number badge
+      ctx.fillStyle = pl ? '#10b981' : '#334155';
+      ctx.beginPath();
+      ctx.roundRect(x + 18, y + 46, 52, 52, 12);
+      ctx.fill();
+      ctx.fillStyle = pl ? '#020617' : '#cbd5e1';
+      ctx.font = '900 24px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), x + 44, y + 72);
+
+      // Player info
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText(SLOT_HINTS[i].toUpperCase(), x + 88, y + 44);
+
+      if (pl) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+        const label = pl.is_overseas ? `${pl.name} (OS)` : pl.name;
+        ctx.fillText(label.slice(0, 26), x + 88, y + 82);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`${pl.role}  •  ${formatCr(pl.sold_price || pl.base_price)}`, x + 88, y + 114);
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+        ctx.fillText('Empty Slot', x + 88, y + 86);
+      }
+    }
+
+    // Impact Player Box in bottom right (column 2, row 6)
+    const impX = 40 + (colW + gapX);
+    const impY = startY + 5 * (rowH + gapY);
+    ctx.fillStyle = 'rgba(88, 28, 135, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(impX, impY, colW, rowH, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(impX + 18, impY + 46, 86, 52, 12);
+    ctx.fill();
+    ctx.fillStyle = '#020617';
+    ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('IMPACT', impX + 61, impY + 72);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.font = '800 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText('IMPACT PLAYER (SLOT 12)', impX + 120, impY + 44);
+
+    if (impactPlayer) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+      const impLabel = impactPlayer.is_overseas ? `${impactPlayer.name} (OS)` : impactPlayer.name;
+      ctx.fillText(impLabel.slice(0, 22), impX + 120, impY + 82);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+      ctx.fillText(
+        `${impactPlayer.role}  •  ${formatCr(impactPlayer.sold_price || impactPlayer.base_price)}`,
+        impX + 120,
+        impY + 114
+      );
+    } else {
+      ctx.fillStyle = '#a78bfa';
+      ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText('Not Selected', impX + 120, impY + 86);
+    }
+
+    // Footer
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `DSEC AUCTION  •  BAT: ${roleCounts.Batsman}   WK: ${roleCounts.WK}   AR: ${roleCounts['All-rounder']}   BOWL: ${roleCounts.Bowler}`,
+      width / 2,
+      height - 34
+    );
+
+    const link = document.createElement('a');
+    link.download = `${(team.short_code || 'TEAM').toUpperCase()}_Playing_XI.jpg`;
+    link.href = canvas.toDataURL('image/jpeg', 0.95);
+    link.click();
   };
 
   const handleClearAll = () => {
@@ -157,7 +328,15 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
     { Batsman: 0, WK: 0, 'All-rounder': 0, Bowler: 0 }
   );
 
-  const filteredSquad = squadPlayers.filter((p) => roleFilter === 'All' || p.role === roleFilter);
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const filteredSquad = squadPlayers.filter((p) => {
+    const matchesRole = roleFilter === 'All' || p.role === roleFilter;
+    const matchesSearch =
+      !trimmedSearch ||
+      p.name.toLowerCase().includes(trimmedSearch) ||
+      p.role.toLowerCase().includes(trimmedSearch);
+    return matchesRole && matchesSearch;
+  });
 
   return (
     <div
@@ -185,10 +364,10 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleAutoFill}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-xs font-bold text-white cursor-pointer"
+              onClick={handleExportJpg}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950 cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Auto-Fill
+              <Download className="w-3.5 h-3.5" /> Export JPG
             </button>
             <button
               type="button"
@@ -251,6 +430,16 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                     Now click any empty box →
                   </span>
                 )}
+              </div>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search squad players by name or role..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {['All', 'Batsman', 'WK', 'All-rounder', 'Bowler'].map((rf) => (
