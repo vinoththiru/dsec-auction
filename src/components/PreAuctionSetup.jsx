@@ -46,8 +46,10 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   // Trade state
   const [tradeFromTeamId, setTradeFromTeamId] = useState('');
   const [tradePlayerId, setTradePlayerId] = useState('');
+  const [tradePlayer2Id, setTradePlayer2Id] = useState('');
   const [tradeToTeamId, setTradeToTeamId] = useState('');
   const [tradeSwapPlayerId, setTradeSwapPlayerId] = useState('');
+  const [tradeSwapPlayer2Id, setTradeSwapPlayer2Id] = useState('');
   const [tradePriceLakhs, setTradePriceLakhs] = useState('');
 
   // Retention / Release state
@@ -188,24 +190,28 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
     setErrors([]);
     setToolMessage(null);
     try {
-      const pA = squadPlayers.find((p) => p.id === tradePlayerId);
-      const pB = squadPlayers.find((p) => p.id === tradeSwapPlayerId);
+      const pIds = [tradePlayerId, tradePlayer2Id].filter(Boolean);
+      const sIds = [tradeSwapPlayerId, tradeSwapPlayer2Id].filter(Boolean);
+      const fromNames = pIds.map((id) => squadPlayers.find((p) => p.id === id)?.name).filter(Boolean).join(' + ');
+      const swapNames = sIds.map((id) => squadPlayers.find((p) => p.id === id)?.name).filter(Boolean).join(' + ');
       const toT = snapshot.teams.find((t) => t.id === tradeToTeamId);
       await onAction('/api/auction/trade', {
-        playerId: tradePlayerId,
+        playerIds: pIds,
         toTeamId: tradeToTeamId,
-        swapPlayerId: tradeSwapPlayerId || undefined,
-        tradePrice: tradePriceLakhs !== '' ? Number(tradePriceLakhs) : undefined,
+        swapPlayerIds: sIds,
+        tradePrice: pIds.length === 1 && tradePriceLakhs !== '' ? Number(tradePriceLakhs) : undefined,
       });
       setToolMessage({
         type: 'success',
-        text: pB
-          ? `Swapped ${pA?.name} to ${toT?.short_code} for ${pB.name}!`
-          : `Traded ${pA?.name} to ${toT?.short_code}!`,
+        text: swapNames
+          ? `Swapped ${fromNames} to ${toT?.short_code} for ${swapNames}!`
+          : `Traded ${fromNames} to ${toT?.short_code}!`,
       });
       setTradePlayerId('');
+      setTradePlayer2Id('');
       setTradeToTeamId('');
       setTradeSwapPlayerId('');
+      setTradeSwapPlayer2Id('');
       setTradePriceLakhs('');
     } catch (err) {
       setErrors([err.message]);
@@ -343,11 +349,11 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Player Trade (Cash or Swap) */}
-              <form onSubmit={handleTrade} className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
+              {/* Player Trade (Cash, 1-for-1, 1-for-2, or Multi-Swap) */}
+              <form onSubmit={handleTrade} className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-2.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
                   <ArrowLeftRight className="w-4 h-4 text-amber-400" />
-                  <span>Trade Player (Cash or Swap)</span>
+                  <span>Trade Player (Cash or Multi-Player Swap)</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -355,6 +361,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     onChange={(e) => {
                       setTradeFromTeamId(e.target.value);
                       setTradePlayerId('');
+                      setTradePlayer2Id('');
                     }}
                     className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
                   >
@@ -366,28 +373,11 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     ))}
                   </select>
                   <select
-                    value={tradePlayerId}
-                    onChange={(e) => setTradePlayerId(e.target.value)}
-                    required
-                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
-                  >
-                    <option value="">Select Player...</option>
-                    {tradeSourcePlayers.map((p) => {
-                      const tm = snapshot.teams.find((t) => t.id === p.sold_to_team_id);
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({tm?.short_code || '?'}) — {formatCr(p.sold_price || 0)}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select
                     value={tradeToTeamId}
                     onChange={(e) => {
                       setTradeToTeamId(e.target.value);
                       setTradeSwapPlayerId('');
+                      setTradeSwapPlayer2Id('');
                     }}
                     required
                     className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
@@ -401,18 +391,79 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                         </option>
                       ))}
                   </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={tradePlayerId}
+                    onChange={(e) => {
+                      setTradePlayerId(e.target.value);
+                      if (e.target.value === tradePlayer2Id) setTradePlayer2Id('');
+                    }}
+                    required
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                  >
+                    <option value="">Outgoing Player 1...</option>
+                    {tradeSourcePlayers.map((p) => {
+                      const tm = snapshot.teams.find((t) => t.id === p.sold_to_team_id);
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({tm?.short_code || '?'}) — {formatCr(p.sold_price || 0)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <select
+                    value={tradePlayer2Id}
+                    onChange={(e) => setTradePlayer2Id(e.target.value)}
+                    disabled={!selectedTradePlayer}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
+                  >
+                    <option value="">+ 2nd Outgoing (optional)</option>
+                    {squadPlayers
+                      .filter(
+                        (p) =>
+                          selectedTradePlayer &&
+                          p.sold_to_team_id === selectedTradePlayer.sold_to_team_id &&
+                          p.id !== tradePlayerId
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {formatCr(p.sold_price || 0)}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <select
                     value={tradeSwapPlayerId}
-                    onChange={(e) => setTradeSwapPlayerId(e.target.value)}
+                    onChange={(e) => {
+                      setTradeSwapPlayerId(e.target.value);
+                      if (e.target.value === tradeSwapPlayer2Id) setTradeSwapPlayer2Id('');
+                    }}
                     disabled={!tradeToTeamId}
                     className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
                   >
-                    <option value="">Cash Trade Only (No Swap)</option>
+                    <option value="">Swap Player 1 (Cash Only)</option>
                     {swapCandidates.map((p) => (
                       <option key={p.id} value={p.id}>
                         Swap: {p.name} ({formatCr(p.sold_price || 0)})
                       </option>
                     ))}
+                  </select>
+                  <select
+                    value={tradeSwapPlayer2Id}
+                    onChange={(e) => setTradeSwapPlayer2Id(e.target.value)}
+                    disabled={!tradeToTeamId || !tradeSwapPlayerId}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
+                  >
+                    <option value="">+ Swap Player 2 (optional)</option>
+                    {swapCandidates
+                      .filter((p) => p.id !== tradeSwapPlayerId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Swap: {p.name} ({formatCr(p.sold_price || 0)})
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -421,8 +472,9 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     min="0"
                     value={tradePriceLakhs}
                     onChange={(e) => setTradePriceLakhs(e.target.value)}
+                    disabled={Boolean(tradePlayer2Id)}
                     placeholder="Override Price (Lakhs, opt.)"
-                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
                   />
                   <button
                     type="submit"

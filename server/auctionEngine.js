@@ -1229,9 +1229,22 @@ async function resetAuction() {
   });
 }
 
-async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
-  if (!playerId || !toTeamId) {
-    throw new Error('playerId and toTeamId are required.');
+async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlayerId, swapPlayerIds }) {
+  const fromIds = Array.from(
+    new Set([
+      ...(Array.isArray(playerIds) ? playerIds : []),
+      ...(playerId ? [playerId] : []),
+    ].filter(Boolean))
+  );
+  const swapIds = Array.from(
+    new Set([
+      ...(Array.isArray(swapPlayerIds) ? swapPlayerIds : []),
+      ...(swapPlayerId ? [swapPlayerId] : []),
+    ].filter(Boolean))
+  );
+
+  if (fromIds.length === 0 || !toTeamId) {
+    throw new Error('At least one source player and a target team are required.');
   }
 
   return withTx(async (tx) => {
@@ -1240,64 +1253,72 @@ async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
     const state = await tx.get('SELECT status FROM season_states WHERE season_id = ?', [seasonId]);
     const isSetup = state?.status === 'setup';
 
-    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
-    if (!player) throw new Error('Player not found in active season.');
-    if (player.status !== 'sold' && player.status !== 'retained') {
-      throw new Error('Only sold or retained players can be traded.');
+    const fromPlayers = [];
+    for (const pid of fromIds) {
+      const p = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [pid, seasonId]);
+      if (!p) throw new Error('Source player not found in active season.');
+      if (p.status !== 'sold' && p.status !== 'retained') {
+        throw new Error(`${p.name} is not currently in a team squad.`);
+      }
+      if (!p.sold_to_team_id) throw new Error(`${p.name} does not belong to a team.`);
+      if (p.sold_to_team_id === toTeamId) {
+        throw new Error(`${p.name} is already on the target team.`);
+      }
+      fromPlayers.push(p);
     }
-    if (!player.sold_to_team_id) {
-      throw new Error('Player does not belong to a team.');
-    }
-    if (player.sold_to_team_id === toTeamId) {
-      throw new Error('Player is already on the target team.');
+
+    const fromTeamId = fromPlayers[0].sold_to_team_id;
+    if (fromPlayers.some((p) => p.sold_to_team_id !== fromTeamId)) {
+      throw new Error('All outgoing players must belong to the same source team.');
     }
 
     const fromTeam = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [
-      player.sold_to_team_id,
+      fromTeamId,
       seasonId,
     ]);
     const toTeam = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [toTeamId, seasonId]);
     if (!fromTeam || !toTeam) throw new Error('Source or target team not found.');
 
-    const oldPrice = Number(player.sold_price || player.base_price || 0);
-    const newPrice = tradePrice != null && tradePrice !== '' ? Number(tradePrice) : oldPrice;
-    if (!Number.isFinite(newPrice) || newPrice < 0) {
+    const swapPlayers = [];
+    for (const sid of swapIds) {
+      const sp = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [sid, seasonId]);
+      if (!sp) throw new Error('Swap player not found.');
+      if (sp.sold_to_team_id !== toTeam.id || (sp.status !== 'sold' && sp.status !== 'retained')) {
+        throw new Error(`${sp.name} must currently belong to ${toTeam.short_code}.`);
+      }
+      swapPlayers.push(sp);
+    }
+
+    const fromOutPurse = fromPlayers.reduce((s, p) => s + Number(p.sold_price || p.base_price || 0), 0);
+    const hasOverride = tradePrice != null && tradePrice !== '';
+    const overrideVal = hasOverride ? Number(tradePrice) : null;
+    if (hasOverride && (!Number.isFinite(overrideVal) || overrideVal < 0)) {
       throw new Error('Invalid trade price.');
     }
+    // If single outgoing player & override provided, target team pays overrideVal; otherwise sum of player prices
+    const incomingToTeamPurse = fromPlayers.length === 1 && hasOverride ? overrideVal : fromOutPurse;
 
-    const isOverseasA = Number(player.is_overseas) === 1 ? 1 : 0;
+    const swapOutPurse = swapPlayers.reduce((s, p) => s + Number(p.sold_price || p.base_price || 0), 0);
 
-    let swapPlayer = null;
-    let swapPrice = 0;
-    let isOverseasB = 0;
-    if (swapPlayerId) {
-      swapPlayer = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [
-        swapPlayerId,
-        seasonId,
-      ]);
-      if (!swapPlayer) throw new Error('Swap player not found.');
-      if (swapPlayer.sold_to_team_id !== toTeam.id || (swapPlayer.status !== 'sold' && swapPlayer.status !== 'retained')) {
-        throw new Error(`Swap player must currently belong to ${toTeam.short_code}.`);
-      }
-      swapPrice = Number(swapPlayer.sold_price || swapPlayer.base_price || 0);
-      isOverseasB = Number(swapPlayer.is_overseas) === 1 ? 1 : 0;
-    }
+    const fromOutSlots = fromPlayers.length;
+    const swapOutSlots = swapPlayers.length;
+    const fromOutForeign = fromPlayers.filter((p) => Number(p.is_overseas) === 1).length;
+    const swapOutForeign = swapPlayers.filter((p) => Number(p.is_overseas) === 1).length;
 
-    // Net team changes after both sides of trade
-    const fromNextPurse = Number(fromTeam.remaining_purse) + oldPrice - swapPrice;
-    const fromNextSlots = Number(fromTeam.remaining_slots) + 1 - (swapPlayer ? 1 : 0);
-    const fromNextForeign = Number(fromTeam.remaining_foreign_slots) + isOverseasA - isOverseasB;
+    const fromNextPurse = Number(fromTeam.remaining_purse) + fromOutPurse - swapOutPurse;
+    const fromNextSlots = Number(fromTeam.remaining_slots) + fromOutSlots - swapOutSlots;
+    const fromNextForeign = Number(fromTeam.remaining_foreign_slots) + fromOutForeign - swapOutForeign;
 
-    const toNextPurse = Number(toTeam.remaining_purse) - newPrice + swapPrice;
-    const toNextSlots = Number(toTeam.remaining_slots) - 1 + (swapPlayer ? 1 : 0);
-    const toNextForeign = Number(toTeam.remaining_foreign_slots) - isOverseasA + isOverseasB;
+    const toNextPurse = Number(toTeam.remaining_purse) - incomingToTeamPurse + swapOutPurse;
+    const toNextSlots = Number(toTeam.remaining_slots) - fromOutSlots + swapOutSlots;
+    const toNextForeign = Number(toTeam.remaining_foreign_slots) - fromOutForeign + swapOutForeign;
 
-    if (fromNextSlots < 0) throw new Error(`${fromTeam.short_code} has no remaining squad slots.`);
-    if (fromNextForeign < 0) throw new Error(`${fromTeam.short_code} has no remaining overseas slots.`);
-    if (fromNextPurse < 0) throw new Error(`${fromTeam.short_code} does not have enough remaining purse for swap.`);
+    if (fromNextSlots < 0) throw new Error(`${fromTeam.short_code} does not have enough squad slots for incoming players.`);
+    if (fromNextForeign < 0) throw new Error(`${fromTeam.short_code} does not have enough overseas slots for incoming players.`);
+    if (fromNextPurse < 0) throw new Error(`${fromTeam.short_code} does not have enough remaining purse for this swap.`);
 
-    if (toNextSlots < 0) throw new Error(`${toTeam.short_code} has no remaining squad slots.`);
-    if (toNextForeign < 0) throw new Error(`${toTeam.short_code} has no remaining overseas slots.`);
+    if (toNextSlots < 0) throw new Error(`${toTeam.short_code} does not have enough squad slots for incoming players.`);
+    if (toNextForeign < 0) throw new Error(`${toTeam.short_code} does not have enough overseas slots for incoming players.`);
     if (toNextPurse < 0) throw new Error(`${toTeam.short_code} does not have enough remaining purse.`);
 
     const updateTeamSql = isSetup
@@ -1328,36 +1349,39 @@ async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
       await tx.run(updateTeamSql, [toNextPurse, toNextSlots, toNextForeign, toTeam.id]);
     }
 
-    await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
-      toTeam.id,
-      newPrice,
-      player.id,
-    ]);
-    await tx.run(
-      'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [uid(), seasonId, player.id, toTeam.id, 'TRADE', newPrice, nowIso()]
-    );
-
-    if (swapPlayer) {
+    for (const p of fromPlayers) {
+      const pPrice = fromPlayers.length === 1 && hasOverride ? overrideVal : Number(p.sold_price || p.base_price || 0);
       await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
-        fromTeam.id,
-        swapPrice,
-        swapPlayer.id,
+        toTeam.id,
+        pPrice,
+        p.id,
       ]);
       await tx.run(
         'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uid(), seasonId, swapPlayer.id, fromTeam.id, 'TRADE', swapPrice, nowIso()]
+        [uid(), seasonId, p.id, toTeam.id, 'TRADE', pPrice, nowIso()]
+      );
+    }
+
+    for (const sp of swapPlayers) {
+      const spPrice = Number(sp.sold_price || sp.base_price || 0);
+      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
+        fromTeam.id,
+        spPrice,
+        sp.id,
+      ]);
+      await tx.run(
+        'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uid(), seasonId, sp.id, fromTeam.id, 'TRADE', spPrice, nowIso()]
       );
     }
 
     return {
       event: 'PLAYER_TRADED',
       payload: {
-        playerId: player.id,
+        playerIds: fromIds,
         fromTeamId: fromTeam.id,
         toTeamId: toTeam.id,
-        tradePrice: newPrice,
-        swapPlayerId: swapPlayer?.id || null,
+        swapPlayerIds: swapIds,
       },
       snapshot: await getFullSnapshot(tx),
     };
