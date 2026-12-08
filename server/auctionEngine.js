@@ -1334,8 +1334,8 @@ async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
       player.id,
     ]);
     await tx.run(
-      'INSERT INTO bids_transactions (id, season_id, player_id, team_id, amount, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [uid(), seasonId, player.id, toTeam.id, newPrice, 'trade', nowIso()]
+      'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [uid(), seasonId, player.id, toTeam.id, 'TRADE', newPrice, nowIso()]
     );
 
     if (swapPlayer) {
@@ -1345,8 +1345,8 @@ async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
         swapPlayer.id,
       ]);
       await tx.run(
-        'INSERT INTO bids_transactions (id, season_id, player_id, team_id, amount, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uid(), seasonId, swapPlayer.id, fromTeam.id, swapPrice, 'trade', nowIso()]
+        'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uid(), seasonId, swapPlayer.id, fromTeam.id, 'TRADE', swapPrice, nowIso()]
       );
     }
 
