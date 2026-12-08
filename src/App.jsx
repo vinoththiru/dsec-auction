@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList } from 'lucide-react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList, Gavel } from 'lucide-react';
 import RoleLoginModal from './components/RoleLoginModal';
 import PreAuctionSetup from './components/PreAuctionSetup';
 import LiveAuctionArena from './components/LiveAuctionArena';
@@ -336,8 +336,14 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="text-xl font-black tracking-tight text-white">
-              DSEC <span className="text-amber-400">AUCTION</span>
+            <span className="inline-flex items-center gap-2 text-xl font-black tracking-tight text-white">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20">
+                <Gavel className="w-4 h-4" />
+              </span>
+              <span>
+                DSEC <span className="text-amber-400">AUCTION</span>
+              </span>
+              <span className="text-lg" aria-hidden="true">🏏</span>
             </span>
             {snapshot.activeSeason?.name && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300">
