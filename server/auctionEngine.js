@@ -1229,7 +1229,7 @@ async function resetAuction() {
   });
 }
 
-async function tradePlayer({ playerId, toTeamId, tradePrice }) {
+async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
   if (!playerId || !toTeamId) {
     throw new Error('playerId and toTeamId are required.');
   }
@@ -1237,6 +1237,9 @@ async function tradePlayer({ playerId, toTeamId, tradePrice }) {
   return withTx(async (tx) => {
     const activeSeason = await getActiveSeason(tx);
     const seasonId = activeSeason.id;
+    const state = await tx.get('SELECT status FROM season_states WHERE season_id = ?', [seasonId]);
+    const isSetup = state?.status === 'setup';
+
     const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
     if (!player) throw new Error('Player not found in active season.');
     if (player.status !== 'sold' && player.status !== 'retained') {
@@ -1262,33 +1265,69 @@ async function tradePlayer({ playerId, toTeamId, tradePrice }) {
       throw new Error('Invalid trade price.');
     }
 
-    const isOverseas = Number(player.is_overseas) === 1 ? 1 : 0;
-    if (Number(toTeam.remaining_slots) < 1) {
-      throw new Error(`${toTeam.short_code} has no remaining squad slots.`);
-    }
-    if (isOverseas && Number(toTeam.remaining_foreign_slots) < 1) {
-      throw new Error(`${toTeam.short_code} has no remaining overseas slots.`);
-    }
-    if (Number(toTeam.remaining_purse) < newPrice) {
-      throw new Error(`${toTeam.short_code} does not have enough remaining purse.`);
+    const isOverseasA = Number(player.is_overseas) === 1 ? 1 : 0;
+
+    let swapPlayer = null;
+    let swapPrice = 0;
+    let isOverseasB = 0;
+    if (swapPlayerId) {
+      swapPlayer = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [
+        swapPlayerId,
+        seasonId,
+      ]);
+      if (!swapPlayer) throw new Error('Swap player not found.');
+      if (swapPlayer.sold_to_team_id !== toTeam.id || (swapPlayer.status !== 'sold' && swapPlayer.status !== 'retained')) {
+        throw new Error(`Swap player must currently belong to ${toTeam.short_code}.`);
+      }
+      swapPrice = Number(swapPlayer.sold_price || swapPlayer.base_price || 0);
+      isOverseasB = Number(swapPlayer.is_overseas) === 1 ? 1 : 0;
     }
 
-    await tx.run(
-      `UPDATE teams
-       SET remaining_purse = remaining_purse + ?,
-           remaining_slots = remaining_slots + 1,
-           remaining_foreign_slots = remaining_foreign_slots + ?
-       WHERE id = ?`,
-      [oldPrice, isOverseas, fromTeam.id]
-    );
-    await tx.run(
-      `UPDATE teams
-       SET remaining_purse = remaining_purse - ?,
-           remaining_slots = remaining_slots - 1,
-           remaining_foreign_slots = remaining_foreign_slots - ?
-       WHERE id = ?`,
-      [newPrice, isOverseas, toTeam.id]
-    );
+    // Net team changes after both sides of trade
+    const fromNextPurse = Number(fromTeam.remaining_purse) + oldPrice - swapPrice;
+    const fromNextSlots = Number(fromTeam.remaining_slots) + 1 - (swapPlayer ? 1 : 0);
+    const fromNextForeign = Number(fromTeam.remaining_foreign_slots) + isOverseasA - isOverseasB;
+
+    const toNextPurse = Number(toTeam.remaining_purse) - newPrice + swapPrice;
+    const toNextSlots = Number(toTeam.remaining_slots) - 1 + (swapPlayer ? 1 : 0);
+    const toNextForeign = Number(toTeam.remaining_foreign_slots) - isOverseasA + isOverseasB;
+
+    if (fromNextSlots < 0) throw new Error(`${fromTeam.short_code} has no remaining squad slots.`);
+    if (fromNextForeign < 0) throw new Error(`${fromTeam.short_code} has no remaining overseas slots.`);
+    if (fromNextPurse < 0) throw new Error(`${fromTeam.short_code} does not have enough remaining purse for swap.`);
+
+    if (toNextSlots < 0) throw new Error(`${toTeam.short_code} has no remaining squad slots.`);
+    if (toNextForeign < 0) throw new Error(`${toTeam.short_code} has no remaining overseas slots.`);
+    if (toNextPurse < 0) throw new Error(`${toTeam.short_code} does not have enough remaining purse.`);
+
+    const updateTeamSql = isSetup
+      ? `UPDATE teams
+         SET remaining_purse = ?, initial_remaining_purse = ?,
+             remaining_slots = ?, initial_remaining_slots = ?,
+             remaining_foreign_slots = ?, initial_remaining_foreign_slots = ?
+         WHERE id = ?`
+      : `UPDATE teams
+         SET remaining_purse = ?, remaining_slots = ?, remaining_foreign_slots = ?
+         WHERE id = ?`;
+
+    if (isSetup) {
+      await tx.run(updateTeamSql, [
+        fromNextPurse, fromNextPurse,
+        fromNextSlots, fromNextSlots,
+        fromNextForeign, fromNextForeign,
+        fromTeam.id,
+      ]);
+      await tx.run(updateTeamSql, [
+        toNextPurse, toNextPurse,
+        toNextSlots, toNextSlots,
+        toNextForeign, toNextForeign,
+        toTeam.id,
+      ]);
+    } else {
+      await tx.run(updateTeamSql, [fromNextPurse, fromNextSlots, fromNextForeign, fromTeam.id]);
+      await tx.run(updateTeamSql, [toNextPurse, toNextSlots, toNextForeign, toTeam.id]);
+    }
+
     await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
       toTeam.id,
       newPrice,
@@ -1299,9 +1338,27 @@ async function tradePlayer({ playerId, toTeamId, tradePrice }) {
       [uid(), seasonId, player.id, toTeam.id, newPrice, 'trade', nowIso()]
     );
 
+    if (swapPlayer) {
+      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
+        fromTeam.id,
+        swapPrice,
+        swapPlayer.id,
+      ]);
+      await tx.run(
+        'INSERT INTO bids_transactions (id, season_id, player_id, team_id, amount, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uid(), seasonId, swapPlayer.id, fromTeam.id, swapPrice, 'trade', nowIso()]
+      );
+    }
+
     return {
       event: 'PLAYER_TRADED',
-      payload: { playerId: player.id, fromTeamId: fromTeam.id, toTeamId: toTeam.id, tradePrice: newPrice },
+      payload: {
+        playerId: player.id,
+        fromTeamId: fromTeam.id,
+        toTeamId: toTeam.id,
+        tradePrice: newPrice,
+        swapPlayerId: swapPlayer?.id || null,
+      },
       snapshot: await getFullSnapshot(tx),
     };
   });
@@ -1313,6 +1370,9 @@ async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
   return withTx(async (tx) => {
     const activeSeason = await getActiveSeason(tx);
     const seasonId = activeSeason.id;
+    const state = await tx.get('SELECT status FROM season_states WHERE season_id = ?', [seasonId]);
+    const isSetup = state?.status === 'setup';
+
     const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
     if (!player) throw new Error('Player not found in active season.');
     if (player.status === 'on_block') {
@@ -1352,15 +1412,24 @@ async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
       }
 
       await tx.run(
-        `UPDATE teams
-         SET remaining_purse = remaining_purse - ?,
-             remaining_slots = remaining_slots - 1,
-             remaining_foreign_slots = remaining_foreign_slots - ?
-         WHERE id = ?`,
-        [price, isOverseas, team.id]
+        isSetup
+          ? `UPDATE teams
+             SET remaining_purse = remaining_purse - ?,
+                 initial_remaining_purse = initial_remaining_purse - ?,
+                 remaining_slots = remaining_slots - 1,
+                 initial_remaining_slots = initial_remaining_slots - 1,
+                 remaining_foreign_slots = remaining_foreign_slots - ?,
+                 initial_remaining_foreign_slots = initial_remaining_foreign_slots - ?
+             WHERE id = ?`
+          : `UPDATE teams
+             SET remaining_purse = remaining_purse - ?,
+                 remaining_slots = remaining_slots - 1,
+                 remaining_foreign_slots = remaining_foreign_slots - ?
+             WHERE id = ?`,
+        isSetup ? [price, price, isOverseas, isOverseas, team.id] : [price, isOverseas, team.id]
       );
       await tx.run(
-        "UPDATE players SET status = 'retained', set_id = ?, sold_to_team_id = ?, sold_price = ? WHERE id = ?",
+        "UPDATE players SET status = 'sold', set_id = ?, sold_to_team_id = ?, sold_price = ? WHERE id = ?",
         [retainedSet.id, team.id, price, player.id]
       );
 
@@ -1379,12 +1448,21 @@ async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
     const refund = Number(player.sold_price || 0);
     if (oldTeamId) {
       await tx.run(
-        `UPDATE teams
-         SET remaining_purse = remaining_purse + ?,
-             remaining_slots = remaining_slots + 1,
-             remaining_foreign_slots = remaining_foreign_slots + ?
-         WHERE id = ?`,
-        [refund, isOverseas, oldTeamId]
+        isSetup
+          ? `UPDATE teams
+             SET remaining_purse = remaining_purse + ?,
+                 initial_remaining_purse = initial_remaining_purse + ?,
+                 remaining_slots = remaining_slots + 1,
+                 initial_remaining_slots = initial_remaining_slots + 1,
+                 remaining_foreign_slots = remaining_foreign_slots + ?,
+                 initial_remaining_foreign_slots = initial_remaining_foreign_slots + ?
+             WHERE id = ?`
+          : `UPDATE teams
+             SET remaining_purse = remaining_purse + ?,
+                 remaining_slots = remaining_slots + 1,
+                 remaining_foreign_slots = remaining_foreign_slots + ?
+             WHERE id = ?`,
+        isSetup ? [refund, refund, isOverseas, isOverseas, oldTeamId] : [refund, isOverseas, oldTeamId]
       );
     }
 
