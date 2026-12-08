@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Users, Eye, Lock, Calendar } from 'lucide-react';
+import { Shield, Users, Eye, Lock, Calendar, Gavel } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
@@ -87,12 +87,20 @@ export default function RoleLoginModal({
       <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-900/90 backdrop-blur-xl p-8 shadow-2xl">
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-widest uppercase mb-3">
-            IPL-Style Live Player Auction
+            <span>🏏</span>
+            <span>IPL-Style Live Player Auction</span>
+            <span>🏆</span>
           </div>
-          <h1 className="text-4xl font-black tracking-tight text-white">
-            DSEC <span className="text-amber-400">AUCTION</span>
+          <h1 className="text-4xl font-black tracking-tight text-white inline-flex items-center justify-center gap-3">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
+              <Gavel className="w-6 h-6" />
+            </span>
+            <span>
+              DSEC <span className="text-amber-400">AUCTION</span>
+            </span>
+            <span className="text-3xl" aria-hidden="true">🏏</span>
           </h1>
-          <p className="text-slate-400 text-sm mt-2">Select your season &amp; role to enter the auction room</p>
+          <p className="text-slate-400 text-sm mt-2">Select your season &amp; role to enter the auction room ⚡</p>
         </div>
 
         {seasons.length > 0 && (
