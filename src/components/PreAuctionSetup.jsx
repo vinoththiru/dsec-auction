@@ -223,20 +223,43 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
     try {
       const targetP = snapshot.players.find((p) => p.id === retPlayerId);
       const targetT = snapshot.teams.find((t) => t.id === retTeamId);
-      await onAction('/api/auction/retention', {
+      if (!retain && (!retPriceLakhs || Number(retPriceLakhs) <= 0)) {
+        throw new Error('Please enter a New Base Price (in Lakhs) to release this player.');
+      }
+      const res = await onAction('/api/auction/retention', {
         playerId: retPlayerId,
         teamId: retTeamId,
-        retentionPrice: retPriceLakhs !== '' ? Number(retPriceLakhs) : undefined,
+        retentionPrice: retain && retPriceLakhs !== '' ? Number(retPriceLakhs) : undefined,
+        newBasePrice: !retain ? Number(retPriceLakhs) : undefined,
         retain,
       });
       setToolMessage({
         type: 'success',
         text: retain
           ? `Retained ${targetP?.name} to ${targetT?.short_code}!`
-          : `Released ${targetP?.name} back to the auction pool!`,
+          : `Released ${targetP?.name} at ₹${Number(retPriceLakhs)}L base price into ${res?.payload?.releasedSetName || 'Released set'}!`,
       });
       setRetPlayerId('');
       setRetPriceLakhs('');
+    } catch (err) {
+      setErrors([err.message]);
+      setToolMessage({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokeRelease = async (playerId) => {
+    setBusy(true);
+    setErrors([]);
+    setToolMessage(null);
+    try {
+      const targetP = snapshot.players.find((p) => p.id === playerId);
+      await onAction('/api/auction/release/revoke', { playerId });
+      setToolMessage({
+        type: 'success',
+        text: `Revoked release for ${targetP?.name} — restored back to original squad!`,
+      });
     } catch (err) {
       setErrors([err.message]);
       setToolMessage({ type: 'error', text: err.message });
@@ -457,12 +480,15 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                   </select>
                   <input
                     type="number"
-                    min="0"
+                    min="1"
                     value={retPriceLakhs}
                     onChange={(e) => setRetPriceLakhs(e.target.value)}
-                    disabled={Boolean(isSelectedRetSquad)}
-                    placeholder="Retention Price (Lakhs)"
-                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
+                    placeholder={
+                      isSelectedRetSquad
+                        ? 'New Base Price (Lakhs, req.)'
+                        : 'Retention Price (Lakhs)'
+                    }
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -476,13 +502,55 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                   </button>
                   <button
                     type="button"
-                    disabled={busy || !isSelectedRetSquad}
+                    disabled={busy || !isSelectedRetSquad || !retPriceLakhs || Number(retPriceLakhs) <= 0}
                     onClick={() => handleRetentionToggle(false)}
                     className="py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer disabled:opacity-40"
                   >
                     Release to Pool
                   </button>
                 </div>
+
+                {(() => {
+                  const releasedList = snapshot.players.filter(
+                    (p) => p.status === 'available' && p.stats?._releaseBackup
+                  );
+                  if (releasedList.length === 0) return null;
+                  return (
+                    <div className="pt-2 border-t border-white/10 space-y-1.5">
+                      <div className="text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                        Released Players (Click Revoke to Undo)
+                      </div>
+                      <div className="max-h-24 overflow-y-auto space-y-1">
+                        {releasedList.map((rp) => {
+                          const origTeam = snapshot.teams.find(
+                            (t) => t.id === rp.stats._releaseBackup.teamId
+                          );
+                          const setName =
+                            snapshot.sets.find((s) => s.id === rp.set_id)?.name || 'Released';
+                          return (
+                            <div
+                              key={rp.id}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-white/10 text-[11px]"
+                            >
+                              <span className="text-slate-200 truncate">
+                                <strong>{rp.name}</strong> • {setName} • Base {formatCr(rp.base_price)} (was{' '}
+                                {origTeam?.short_code})
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleRevokeRelease(rp.id)}
+                                className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold shrink-0 cursor-pointer"
+                              >
+                                Revoke
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 

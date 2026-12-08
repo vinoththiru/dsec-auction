@@ -1364,7 +1364,7 @@ async function tradePlayer({ playerId, toTeamId, tradePrice, swapPlayerId }) {
   });
 }
 
-async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
+async function toggleRetention({ playerId, teamId, retentionPrice, newBasePrice, retain }) {
   if (!playerId) throw new Error('playerId is required.');
 
   return withTx(async (tx) => {
@@ -1440,10 +1440,15 @@ async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
       };
     }
 
-    // Release player back to auction pool
+    // Release player back to auction pool into role-based Released set with new base price
     if (player.status !== 'retained' && player.status !== 'sold') {
       throw new Error('Player is already in the auction pool.');
     }
+    const parsedBase = Number(newBasePrice);
+    if (!Number.isFinite(parsedBase) || parsedBase <= 0) {
+      throw new Error('Please enter a valid New Base Price (in Lakhs) before releasing.');
+    }
+
     const oldTeamId = player.sold_to_team_id;
     const refund = Number(player.sold_price || 0);
     if (oldTeamId) {
@@ -1466,33 +1471,153 @@ async function toggleRetention({ playerId, teamId, retentionPrice, retain }) {
       );
     }
 
-    let restoreSetId = player.original_set_id;
-    const retainedSet = await tx.get("SELECT id FROM sets WHERE season_id = ? AND name = 'Retained'", [seasonId]);
-    if (!restoreSetId || (retainedSet && restoreSetId === retainedSet.id)) {
-      const firstAuctionSet = await tx.get(
-        "SELECT id FROM sets WHERE season_id = ? AND name != 'Retained' ORDER BY sort_order ASC LIMIT 1",
+    const roleStr = String(player.role || '').toLowerCase();
+    const releasedSetName = roleStr.includes('wk') || roleStr.includes('keeper')
+      ? 'Released WKs'
+      : roleStr.includes('all') || roleStr === 'ar'
+      ? 'Released All-Rounders'
+      : roleStr.includes('bowl')
+      ? 'Released Bowlers'
+      : 'Released Batters';
+
+    let releasedSet = await tx.get(
+      'SELECT id FROM sets WHERE season_id = ? AND name = ?',
+      [seasonId, releasedSetName]
+    );
+    if (!releasedSet) {
+      const maxRow = await tx.get(
+        'SELECT COALESCE(MAX(sort_order), 0) as max_order FROM sets WHERE season_id = ?',
         [seasonId]
       );
-      if (firstAuctionSet) {
-        restoreSetId = firstAuctionSet.id;
-      } else {
-        const newSetId = uid();
-        await tx.run(
-          'INSERT INTO sets (id, season_id, name, sort_order, status) VALUES (?, ?, ?, ?, ?)',
-          [newSetId, seasonId, 'Marquee', 1, 'pending']
-        );
-        restoreSetId = newSetId;
-      }
+      const newSetId = uid();
+      await tx.run(
+        'INSERT INTO sets (id, season_id, name, sort_order, status) VALUES (?, ?, ?, ?, ?)',
+        [newSetId, seasonId, releasedSetName, Number(maxRow?.max_order || 0) + 1, 'pending']
+      );
+      releasedSet = { id: newSetId };
     }
 
+    let existingStats = {};
+    try {
+      if (player.stats_json) existingStats = JSON.parse(player.stats_json) || {};
+    } catch {
+      existingStats = {};
+    }
+    const nextStats = {
+      ...existingStats,
+      _releaseBackup: {
+        teamId: oldTeamId,
+        soldPrice: refund,
+        setId: player.set_id,
+        originalSetId: player.original_set_id,
+        basePrice: Number(player.base_price),
+      },
+    };
+
     await tx.run(
-      "UPDATE players SET status = 'available', set_id = ?, original_set_id = ?, sold_to_team_id = NULL, sold_price = NULL WHERE id = ?",
-      [restoreSetId, restoreSetId, player.id]
+      "UPDATE players SET status = 'available', set_id = ?, original_set_id = ?, base_price = ?, sold_to_team_id = NULL, sold_price = NULL, stats_json = ? WHERE id = ?",
+      [releasedSet.id, releasedSet.id, parsedBase, JSON.stringify(nextStats), player.id]
     );
 
     return {
       event: 'PLAYER_RELEASED',
-      payload: { playerId: player.id, fromTeamId: oldTeamId },
+      payload: { playerId: player.id, fromTeamId: oldTeamId, newBasePrice: parsedBase, releasedSetName },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function revokeRelease({ playerId }) {
+  if (!playerId) throw new Error('playerId is required.');
+
+  return withTx(async (tx) => {
+    const activeSeason = await getActiveSeason(tx);
+    const seasonId = activeSeason.id;
+    const state = await tx.get('SELECT status FROM season_states WHERE season_id = ?', [seasonId]);
+    const isSetup = state?.status === 'setup';
+
+    const player = await tx.getForUpdate('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
+    if (!player) throw new Error('Player not found in active season.');
+    if (player.status !== 'available') {
+      throw new Error('Can only revoke release while player is still available in the pool.');
+    }
+
+    let stats = {};
+    try {
+      if (player.stats_json) stats = JSON.parse(player.stats_json) || {};
+    } catch {
+      stats = {};
+    }
+    const backup = stats._releaseBackup;
+    if (!backup || !backup.teamId) {
+      throw new Error('No release history found to revoke for this player.');
+    }
+
+    const team = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [
+      backup.teamId,
+      seasonId,
+    ]);
+    if (!team) throw new Error('Original team not found.');
+
+    const restorePrice = Number(backup.soldPrice || 0);
+    const isOverseas = Number(player.is_overseas) === 1 ? 1 : 0;
+
+    if (Number(team.remaining_slots) < 1) {
+      throw new Error(`${team.short_code} has no remaining squad slots to restore this player.`);
+    }
+    if (isOverseas && Number(team.remaining_foreign_slots) < 1) {
+      throw new Error(`${team.short_code} has no remaining overseas slots to restore this player.`);
+    }
+    if (Number(team.remaining_purse) < restorePrice) {
+      throw new Error(`${team.short_code} does not have enough remaining purse (${restorePrice}L) to revoke.`);
+    }
+
+    await tx.run(
+      isSetup
+        ? `UPDATE teams
+           SET remaining_purse = remaining_purse - ?,
+               initial_remaining_purse = initial_remaining_purse - ?,
+               remaining_slots = remaining_slots - 1,
+               initial_remaining_slots = initial_remaining_slots - 1,
+               remaining_foreign_slots = remaining_foreign_slots - ?,
+               initial_remaining_foreign_slots = initial_remaining_foreign_slots - ?
+           WHERE id = ?`
+        : `UPDATE teams
+           SET remaining_purse = remaining_purse - ?,
+               remaining_slots = remaining_slots - 1,
+               remaining_foreign_slots = remaining_foreign_slots - ?
+           WHERE id = ?`,
+      isSetup ? [restorePrice, restorePrice, isOverseas, isOverseas, team.id] : [restorePrice, isOverseas, team.id]
+    );
+
+    const { _releaseBackup, ...restStats } = stats;
+    const cleanStatsJson = Object.keys(restStats).length > 0 ? JSON.stringify(restStats) : null;
+    const currentSetId = player.set_id;
+
+    await tx.run(
+      "UPDATE players SET status = 'sold', set_id = ?, original_set_id = ?, base_price = ?, sold_to_team_id = ?, sold_price = ?, stats_json = ? WHERE id = ?",
+      [
+        backup.setId || player.set_id,
+        backup.originalSetId || backup.setId || player.original_set_id,
+        Number(backup.basePrice || player.base_price),
+        team.id,
+        restorePrice,
+        cleanStatsJson,
+        player.id,
+      ]
+    );
+
+    // Clean up empty Released set if no other players remain in it
+    if (currentSetId && currentSetId !== backup.setId) {
+      const remaining = await tx.get('SELECT COUNT(*) as cnt FROM players WHERE set_id = ?', [currentSetId]);
+      if (Number(remaining?.cnt || 0) === 0) {
+        await tx.run("DELETE FROM sets WHERE id = ? AND name LIKE 'Released %'", [currentSetId]);
+      }
+    }
+
+    return {
+      event: 'RELEASE_REVOKED',
+      payload: { playerId: player.id, teamId: team.id, price: restorePrice },
       snapshot: await getFullSnapshot(tx),
     };
   });
@@ -1652,5 +1777,6 @@ module.exports = {
   resetAuction,
   tradePlayer,
   toggleRetention,
+  revokeRelease,
   rolloverSeason,
 };

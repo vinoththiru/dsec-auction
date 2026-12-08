@@ -346,6 +346,10 @@ app.post('/api/auction/retention', requireRole('auctioneer'), (req, res) => {
   handleAction(res, () => engine.toggleRetention(req.body || {}));
 });
 
+app.post('/api/auction/release/revoke', requireRole('auctioneer'), (req, res) => {
+  handleAction(res, () => engine.revokeRelease(req.body || {}));
+});
+
 app.post('/api/setup/import', requireRole('auctioneer'), async (req, res) => {
   try {
     const snapshot = await engine.importSetup(req.body);
