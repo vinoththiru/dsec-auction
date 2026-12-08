@@ -342,6 +342,10 @@ app.post('/api/auction/trade', requireRole('auctioneer'), (req, res) => {
   handleAction(res, () => engine.tradePlayer(req.body || {}));
 });
 
+app.post('/api/auction/trade/revoke', requireRole('auctioneer'), (req, res) => {
+  handleAction(res, () => engine.revokeTrade(req.body || {}));
+});
+
 app.post('/api/auction/retention', requireRole('auctioneer'), (req, res) => {
   handleAction(res, () => engine.toggleRetention(req.body || {}));
 });

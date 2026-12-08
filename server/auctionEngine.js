@@ -1349,11 +1349,37 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
       await tx.run(updateTeamSql, [toNextPurse, toNextSlots, toNextForeign, toTeam.id]);
     }
 
+    const tradeId = uid();
+    const tradeSummary = swapPlayers.length > 0
+      ? `${fromPlayers.map((p) => p.name).join(' + ')} (${fromTeam.short_code} → ${toTeam.short_code}) ↔ ${swapPlayers.map((sp) => sp.name).join(' + ')} (${toTeam.short_code} → ${fromTeam.short_code})`
+      : `${fromPlayers.map((p) => p.name).join(' + ')} (${fromTeam.short_code} → ${toTeam.short_code})`;
+
+    const updateBackupStats = (rawJson, backup) => {
+      let existing = {};
+      try {
+        if (rawJson) existing = JSON.parse(rawJson) || {};
+      } catch {
+        existing = {};
+      }
+      return JSON.stringify({ ...existing, _tradeBackup: backup });
+    };
+
     for (const p of fromPlayers) {
-      const pPrice = fromPlayers.length === 1 && hasOverride ? overrideVal : Number(p.sold_price || p.base_price || 0);
-      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
+      const prevPrice = Number(p.sold_price || p.base_price || 0);
+      const pPrice = fromPlayers.length === 1 && hasOverride ? overrideVal : prevPrice;
+      const nextStats = updateBackupStats(p.stats_json, {
+        tradeId,
+        summary: tradeSummary,
+        prevTeamId: fromTeam.id,
+        nextTeamId: toTeam.id,
+        prevPrice,
+        nextPrice: pPrice,
+        createdAt: nowIso(),
+      });
+      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ?, stats_json = ? WHERE id = ?', [
         toTeam.id,
         pPrice,
+        nextStats,
         p.id,
       ]);
       await tx.run(
@@ -1364,9 +1390,19 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
 
     for (const sp of swapPlayers) {
       const spPrice = Number(sp.sold_price || sp.base_price || 0);
-      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ? WHERE id = ?', [
+      const nextStats = updateBackupStats(sp.stats_json, {
+        tradeId,
+        summary: tradeSummary,
+        prevTeamId: toTeam.id,
+        nextTeamId: fromTeam.id,
+        prevPrice: spPrice,
+        nextPrice: spPrice,
+        createdAt: nowIso(),
+      });
+      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ?, stats_json = ? WHERE id = ?', [
         fromTeam.id,
         spPrice,
+        nextStats,
         sp.id,
       ]);
       await tx.run(
@@ -1378,11 +1414,111 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
     return {
       event: 'PLAYER_TRADED',
       payload: {
+        tradeId,
         playerIds: fromIds,
         fromTeamId: fromTeam.id,
         toTeamId: toTeam.id,
         swapPlayerIds: swapIds,
       },
+      snapshot: await getFullSnapshot(tx),
+    };
+  });
+}
+
+async function revokeTrade({ tradeId }) {
+  if (!tradeId) throw new Error('tradeId is required.');
+
+  return withTx(async (tx) => {
+    const activeSeason = await getActiveSeason(tx);
+    const seasonId = activeSeason.id;
+    const state = await tx.get('SELECT status FROM season_states WHERE season_id = ?', [seasonId]);
+    const isSetup = state?.status === 'setup';
+
+    const allPlayers = await tx.all('SELECT * FROM players WHERE season_id = ?', [seasonId]);
+    const affected = [];
+    for (const p of allPlayers) {
+      if (!p.stats_json) continue;
+      try {
+        const parsed = JSON.parse(p.stats_json);
+        if (parsed?._tradeBackup?.tradeId === tradeId) {
+          affected.push({ player: p, stats: parsed, backup: parsed._tradeBackup });
+        }
+      } catch {
+        // ignore invalid json
+      }
+    }
+
+    if (affected.length === 0) {
+      throw new Error('No matching trade found to revoke.');
+    }
+
+    // Validate every player is still on the team they were traded to
+    for (const item of affected) {
+      if (item.player.sold_to_team_id !== item.backup.nextTeamId) {
+        throw new Error(`${item.player.name} has since moved to another team; cannot revoke.`);
+      }
+      if (item.player.status !== 'sold' && item.player.status !== 'retained') {
+        throw new Error(`${item.player.name} is no longer in a squad; cannot revoke.`);
+      }
+    }
+
+    // Compute net delta per team to reverse the trade
+    const teamDeltas = new Map();
+    const addDelta = (teamId, purseDelta, slotsDelta, foreignDelta) => {
+      const cur = teamDeltas.get(teamId) || { purse: 0, slots: 0, foreign: 0 };
+      cur.purse += purseDelta;
+      cur.slots += slotsDelta;
+      cur.foreign += foreignDelta;
+      teamDeltas.set(teamId, cur);
+    };
+
+    for (const { player, backup } of affected) {
+      const isOs = Number(player.is_overseas) === 1 ? 1 : 0;
+      // Refund nextTeamId, restore to prevTeamId
+      addDelta(backup.nextTeamId, Number(backup.nextPrice || 0), 1, isOs);
+      addDelta(backup.prevTeamId, -Number(backup.prevPrice || 0), -1, -isOs);
+    }
+
+    for (const [teamId, delta] of teamDeltas.entries()) {
+      const team = await tx.getForUpdate('SELECT * FROM teams WHERE id = ? AND season_id = ?', [teamId, seasonId]);
+      if (!team) throw new Error('Involved team not found.');
+      const nextPurse = Number(team.remaining_purse) + delta.purse;
+      const nextSlots = Number(team.remaining_slots) + delta.slots;
+      const nextForeign = Number(team.remaining_foreign_slots) + delta.foreign;
+      if (nextPurse < 0) throw new Error(`${team.short_code} does not have enough purse to revoke this trade.`);
+      if (nextSlots < 0) throw new Error(`${team.short_code} does not have enough slots to revoke this trade.`);
+      if (nextForeign < 0) throw new Error(`${team.short_code} does not have enough OS slots to revoke this trade.`);
+
+      await tx.run(
+        isSetup
+          ? `UPDATE teams
+             SET remaining_purse = ?, initial_remaining_purse = ?,
+                 remaining_slots = ?, initial_remaining_slots = ?,
+                 remaining_foreign_slots = ?, initial_remaining_foreign_slots = ?
+             WHERE id = ?`
+          : `UPDATE teams
+             SET remaining_purse = ?, remaining_slots = ?, remaining_foreign_slots = ?
+             WHERE id = ?`,
+        isSetup
+          ? [nextPurse, nextPurse, nextSlots, nextSlots, nextForeign, nextForeign, team.id]
+          : [nextPurse, nextSlots, nextForeign, team.id]
+      );
+    }
+
+    for (const { player, stats, backup } of affected) {
+      const { _tradeBackup, ...rest } = stats;
+      const cleanJson = Object.keys(rest).length > 0 ? JSON.stringify(rest) : null;
+      await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ?, stats_json = ? WHERE id = ?', [
+        backup.prevTeamId,
+        Number(backup.prevPrice || 0),
+        cleanJson,
+        player.id,
+      ]);
+    }
+
+    return {
+      event: 'TRADE_REVOKED',
+      payload: { tradeId, playerCount: affected.length },
       snapshot: await getFullSnapshot(tx),
     };
   });
@@ -1800,6 +1936,7 @@ module.exports = {
   getRecentChatMessages,
   resetAuction,
   tradePlayer,
+  revokeTrade,
   toggleRetention,
   revokeRelease,
   rolloverSeason,

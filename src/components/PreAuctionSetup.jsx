@@ -221,6 +221,24 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
     }
   };
 
+  const handleRevokeTrade = async (tradeId, summary) => {
+    setBusy(true);
+    setErrors([]);
+    setToolMessage(null);
+    try {
+      await onAction('/api/auction/trade/revoke', { tradeId });
+      setToolMessage({
+        type: 'success',
+        text: `Revoked trade: ${summary}`,
+      });
+    } catch (err) {
+      setErrors([err.message]);
+      setToolMessage({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRetentionToggle = async (retain) => {
     if (!retPlayerId) return;
     setBusy(true);
@@ -503,6 +521,45 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     {tradeSwapPlayerId ? 'Execute Swap Trade' : 'Execute Cash Trade'}
                   </button>
                 </div>
+
+                {(() => {
+                  const tradeGroups = new Map();
+                  for (const p of snapshot.players) {
+                    const tb = p.stats?._tradeBackup;
+                    if (tb?.tradeId && p.sold_to_team_id === tb.nextTeamId) {
+                      if (!tradeGroups.has(tb.tradeId)) {
+                        tradeGroups.set(tb.tradeId, tb);
+                      }
+                    }
+                  }
+                  const list = Array.from(tradeGroups.values());
+                  if (list.length === 0) return null;
+                  return (
+                    <div className="pt-2 border-t border-white/10 space-y-1.5">
+                      <div className="text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                        Recent Trades (Click Revoke to Undo)
+                      </div>
+                      <div className="max-h-24 overflow-y-auto space-y-1">
+                        {list.map((tr) => (
+                          <div
+                            key={tr.tradeId}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-white/10 text-[11px]"
+                          >
+                            <span className="text-slate-200 truncate">{tr.summary}</span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleRevokeTrade(tr.tradeId, tr.summary)}
+                              className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold shrink-0 cursor-pointer"
+                            >
+                              Revoke
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </form>
 
               {/* Retain / Release Player */}
