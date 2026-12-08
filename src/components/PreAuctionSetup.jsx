@@ -922,7 +922,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/80 border border-white/10 rounded-2xl p-6">
         <div>
           <h2 className="text-2xl font-black text-white">
-            Pre-Auction Overview {activeSeason?.name ? `• ${activeSeason.name}` : ''}
+            🏟️ Pre-Auction War Room {activeSeason?.name ? `• ${activeSeason.name}` : ''}
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             Review the loaded teams, sets, and player pool before starting the live auction.
@@ -936,7 +936,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 disabled:opacity-50 transition cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
-            {busy ? 'Starting...' : 'Start Auction'}
+            {busy ? 'Starting...' : '🏏 Start Auction'}
           </button>
         )}
       </div>
@@ -968,7 +968,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
               <span className="text-xs text-slate-400">(Click any team to view current squad)</span>
             </div>
             <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              Ready to Start
+              🟢 Pitch Ready
             </span>
           </div>
 

@@ -138,7 +138,7 @@ export default function RoleLoginModal({
             }`}
           >
             <Shield className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">Auctioneer</div>
+            <div className="text-xs font-bold">🔨 Auctioneer</div>
           </button>
 
           <button
@@ -156,7 +156,7 @@ export default function RoleLoginModal({
             }`}
           >
             <Users className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">Team Rep</div>
+            <div className="text-xs font-bold">🏏 Team Rep</div>
           </button>
 
           <button
@@ -173,7 +173,7 @@ export default function RoleLoginModal({
             }`}
           >
             <Eye className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">Spectator</div>
+            <div className="text-xs font-bold">🎟️ Spectator</div>
           </button>
         </div>
 
@@ -247,7 +247,7 @@ export default function RoleLoginModal({
             disabled={loading || (selectedRole === 'team' && teams.length === 0)}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black tracking-wide text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50 transition"
           >
-            {loading ? 'Verifying...' : 'Enter Auction Room'}
+            {loading ? 'Verifying...' : '🏏 Enter Auction Room'}
           </button>
         </form>
       </div>

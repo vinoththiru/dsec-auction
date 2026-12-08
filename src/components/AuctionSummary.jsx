@@ -21,7 +21,7 @@ export default function AuctionSummary({ snapshot, isAuctioneer, onReset }) {
             <Trophy className="w-6 h-6 text-amber-400" />
           </div>
           <div>
-            <h2 className="text-2xl font-black text-white">Auction Summary &amp; Final Squads</h2>
+            <h2 className="text-2xl font-black text-white">🏆 Post-Auction Squads &amp; Summary</h2>
             <p className="text-sm text-slate-400">
               {players.filter((p) => p.status === 'sold').length} Sold • {unsoldPlayers.length} Unsold
             </p>

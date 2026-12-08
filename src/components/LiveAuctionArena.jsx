@@ -267,7 +267,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               <div className="flex items-center gap-3">
                 <TeamBadge team={pendingTeam} size="sm" />
                 <div>
-                  <div className="text-xs font-bold uppercase text-sky-300">Incoming Team Bid</div>
+                  <div className="text-xs font-bold uppercase text-sky-300">🏏 Incoming Franchise Paddle</div>
                   <div className="text-sm font-bold text-white">
                     {pendingTeam.name} bids {formatCr(state.pending_bid_amount)}
                   </div>
@@ -402,7 +402,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
               className="inline-flex items-center justify-center gap-1.5 px-4 py-3 sm:py-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-lg transition-all duration-150 cursor-pointer"
             >
               <ClipboardList className="w-4 h-4" />
-              Playing XI + Impact
+              🏏 Playing XI + Impact
             </button>
             {state.pending_bid_team_id === myTeam.id ? (
               <div className="px-5 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-sm font-bold text-center">
@@ -422,7 +422,7 @@ export default function LiveAuctionArena({ snapshot, session, onAction }) {
                 className="w-full sm:w-auto px-7 py-3.5 sm:py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 active:scale-95 text-white font-black text-base sm:text-sm shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150"
               >
                 {myEligibility?.allowed
-                  ? `Place Bid: ${formatCr(myEligibility.nextBid)}`
+                  ? `🏏 Place Bid: ${formatCr(myEligibility.nextBid)}`
                   : myEligibility?.reason || 'Bidding Unavailable'}
               </button>
             )}
