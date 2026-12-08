@@ -351,9 +351,28 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* Player Trade (Cash, 1-for-1, 1-for-2, or Multi-Swap) */}
               <form onSubmit={handleTrade} className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-2.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <ArrowLeftRight className="w-4 h-4 text-amber-400" />
-                  <span>Trade Player (Cash or Multi-Player Swap)</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-white">
+                    <ArrowLeftRight className="w-4 h-4 text-amber-400" />
+                    <span>Trade Player (Cash or Multi-Player Swap)</span>
+                  </div>
+                  {(tradeFromTeamId || tradePlayerId || tradePlayer2Id || tradeToTeamId || tradeSwapPlayerId || tradeSwapPlayer2Id || tradePriceLakhs) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTradeFromTeamId('');
+                        setTradePlayerId('');
+                        setTradePlayer2Id('');
+                        setTradeToTeamId('');
+                        setTradeSwapPlayerId('');
+                        setTradeSwapPlayer2Id('');
+                        setTradePriceLakhs('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -488,9 +507,25 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
 
               {/* Retain / Release Player */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-white/10 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Retain or Release Player</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-white">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Retain or Release Player</span>
+                  </div>
+                  {(retSearch || retPlayerId || retTeamId || retPriceLakhs) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRetSearch('');
+                        setRetPlayerId('');
+                        setRetTeamId('');
+                        setRetPriceLakhs('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
