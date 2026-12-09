@@ -1229,7 +1229,7 @@ async function resetAuction() {
   });
 }
 
-async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlayerId, swapPlayerIds }) {
+async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapTradePrice, swapPlayerId, swapPlayerIds }) {
   const fromIds = Array.from(
     new Set([
       ...(Array.isArray(playerIds) ? playerIds : []),
@@ -1299,13 +1299,19 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
     const incomingToTeamPurse = fromPlayers.length === 1 && hasOverride ? overrideVal : fromOutPurse;
 
     const swapOutPurse = swapPlayers.reduce((s, p) => s + Number(p.sold_price || p.base_price || 0), 0);
+    const hasSwapOverride = swapTradePrice != null && swapTradePrice !== '';
+    const swapOverrideVal = hasSwapOverride ? Number(swapTradePrice) : null;
+    if (hasSwapOverride && (!Number.isFinite(swapOverrideVal) || swapOverrideVal < 0)) {
+      throw new Error('Invalid swap trade price.');
+    }
+    const incomingFromSwapPurse = swapPlayers.length === 1 && hasSwapOverride ? swapOverrideVal : swapOutPurse;
 
     const fromOutSlots = fromPlayers.length;
     const swapOutSlots = swapPlayers.length;
     const fromOutForeign = fromPlayers.filter((p) => Number(p.is_overseas) === 1).length;
     const swapOutForeign = swapPlayers.filter((p) => Number(p.is_overseas) === 1).length;
 
-    const fromNextPurse = Number(fromTeam.remaining_purse) + fromOutPurse - swapOutPurse;
+    const fromNextPurse = Number(fromTeam.remaining_purse) + fromOutPurse - incomingFromSwapPurse;
     const fromNextSlots = Number(fromTeam.remaining_slots) + fromOutSlots - swapOutSlots;
     const fromNextForeign = Number(fromTeam.remaining_foreign_slots) + fromOutForeign - swapOutForeign;
 
@@ -1389,25 +1395,26 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
     }
 
     for (const sp of swapPlayers) {
-      const spPrice = Number(sp.sold_price || sp.base_price || 0);
+      const prevSpPrice = Number(sp.sold_price || sp.base_price || 0);
+      const nextSpPrice = swapPlayers.length === 1 && hasSwapOverride ? swapOverrideVal : prevSpPrice;
       const nextStats = updateBackupStats(sp.stats_json, {
         tradeId,
         summary: tradeSummary,
         prevTeamId: toTeam.id,
         nextTeamId: fromTeam.id,
-        prevPrice: spPrice,
-        nextPrice: spPrice,
+        prevPrice: prevSpPrice,
+        nextPrice: nextSpPrice,
         createdAt: nowIso(),
       });
       await tx.run('UPDATE players SET sold_to_team_id = ?, sold_price = ?, stats_json = ? WHERE id = ?', [
         fromTeam.id,
-        spPrice,
+        nextSpPrice,
         nextStats,
         sp.id,
       ]);
       await tx.run(
         'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uid(), seasonId, sp.id, fromTeam.id, 'TRADE', spPrice, nowIso()]
+        [uid(), seasonId, sp.id, fromTeam.id, 'TRADE', nextSpPrice, nowIso()]
       );
     }
 
@@ -1415,10 +1422,25 @@ async function tradePlayer({ playerId, playerIds, toTeamId, tradePrice, swapPlay
       event: 'PLAYER_TRADED',
       payload: {
         tradeId,
+        summary: tradeSummary,
         playerIds: fromIds,
         fromTeamId: fromTeam.id,
         toTeamId: toTeam.id,
         swapPlayerIds: swapIds,
+        fromPurseDelta: fromNextPurse - Number(fromTeam.remaining_purse),
+        toPurseDelta: toNextPurse - Number(toTeam.remaining_purse),
+        fromMoves: fromPlayers.map((p) => ({
+          name: p.name,
+          role: p.role,
+          prevPrice: Number(p.sold_price || p.base_price || 0),
+          nextPrice: fromPlayers.length === 1 && hasOverride ? overrideVal : Number(p.sold_price || p.base_price || 0),
+        })),
+        swapMoves: swapPlayers.map((sp) => ({
+          name: sp.name,
+          role: sp.role,
+          prevPrice: Number(sp.sold_price || sp.base_price || 0),
+          nextPrice: swapPlayers.length === 1 && hasSwapOverride ? swapOverrideVal : Number(sp.sold_price || sp.base_price || 0),
+        })),
       },
       snapshot: await getFullSnapshot(tx),
     };

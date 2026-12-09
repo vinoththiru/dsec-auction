@@ -51,6 +51,8 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   const [tradeSwapPlayerId, setTradeSwapPlayerId] = useState('');
   const [tradeSwapPlayer2Id, setTradeSwapPlayer2Id] = useState('');
   const [tradePriceLakhs, setTradePriceLakhs] = useState('');
+  const [tradeSwapPriceLakhs, setTradeSwapPriceLakhs] = useState('');
+  const [tradeReceipt, setTradeReceipt] = useState(null);
 
   // Retention / Release state
   const [retSearch, setRetSearch] = useState('');
@@ -194,12 +196,15 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       const sIds = [tradeSwapPlayerId, tradeSwapPlayer2Id].filter(Boolean);
       const fromNames = pIds.map((id) => squadPlayers.find((p) => p.id === id)?.name).filter(Boolean).join(' + ');
       const swapNames = sIds.map((id) => squadPlayers.find((p) => p.id === id)?.name).filter(Boolean).join(' + ');
+      const primaryP = squadPlayers.find((p) => p.id === tradePlayerId);
+      const fromT = snapshot.teams.find((t) => t.id === primaryP?.sold_to_team_id);
       const toT = snapshot.teams.find((t) => t.id === tradeToTeamId);
-      await onAction('/api/auction/trade', {
+      const res = await onAction('/api/auction/trade', {
         playerIds: pIds,
         toTeamId: tradeToTeamId,
         swapPlayerIds: sIds,
         tradePrice: pIds.length === 1 && tradePriceLakhs !== '' ? Number(tradePriceLakhs) : undefined,
+        swapTradePrice: sIds.length === 1 && tradeSwapPriceLakhs !== '' ? Number(tradeSwapPriceLakhs) : undefined,
       });
       setToolMessage({
         type: 'success',
@@ -207,18 +212,135 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           ? `Swapped ${fromNames} to ${toT?.short_code} for ${swapNames}!`
           : `Traded ${fromNames} to ${toT?.short_code}!`,
       });
+      if (res?.payload && fromT && toT) {
+        setTradeReceipt({
+          ...res.payload,
+          fromTeam: fromT,
+          toTeam: toT,
+          seasonName: activeSeason?.name || 'IPL',
+        });
+      }
       setTradePlayerId('');
       setTradePlayer2Id('');
       setTradeToTeamId('');
       setTradeSwapPlayerId('');
       setTradeSwapPlayer2Id('');
       setTradePriceLakhs('');
+      setTradeSwapPriceLakhs('');
     } catch (err) {
       setErrors([err.message]);
       setToolMessage({ type: 'error', text: err.message });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSaveTradeJpg = (receipt) => {
+    if (!receipt) return;
+    const width = 1000;
+    const height = 620;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const bg = ctx.createLinearGradient(0, 0, width, height);
+    bg.addColorStop(0, '#020617');
+    bg.addColorStop(0.5, '#0f172a');
+    bg.addColorStop(1, '#020617');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 0, width, 10);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 26px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`OFFICIAL PLAYER TRADE CONFIRMED • ${receipt.seasonName}`, width / 2, 62);
+
+    const drawTeamBox = (team, x, y, moves, purseDelta, title) => {
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, 420, 420, 20);
+      ctx.fill();
+      ctx.strokeStyle = team.primary_color || '#f59e0b';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = team.primary_color || '#1d4ed8';
+      ctx.beginPath();
+      ctx.roundRect(x + 24, y + 24, 72, 64, 14);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 24px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(team.short_code, x + 60, y + 64);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+      ctx.fillText(team.name.slice(0, 22), x + 112, y + 52);
+
+      const deltaSign = purseDelta > 0 ? '+' : purseDelta < 0 ? '-' : '';
+      ctx.fillStyle = purseDelta >= 0 ? '#34d399' : '#fb7185';
+      ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`Purse Impact: ${deltaSign}${formatCr(Math.abs(purseDelta || 0))}`, x + 112, y + 80);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '800 14px system-ui, -apple-system, sans-serif';
+      ctx.fillText(title, x + 24, y + 128);
+
+      moves.forEach((m, idx) => {
+        const my = y + 150 + idx * 108;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(x + 24, my, 372, 92, 12);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 21px system-ui, -apple-system, sans-serif';
+        ctx.fillText(m.name.slice(0, 24), x + 40, my + 38);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 16px system-ui, -apple-system, sans-serif';
+        const priceTxt =
+          m.prevPrice !== m.nextPrice
+            ? `${m.role}  •  ${formatCr(m.prevPrice)} → ${formatCr(m.nextPrice)}`
+            : `${m.role}  •  ${formatCr(m.nextPrice)}`;
+        ctx.fillText(priceTxt, x + 40, my + 70);
+      });
+    };
+
+    drawTeamBox(
+      receipt.fromTeam,
+      40,
+      100,
+      receipt.fromMoves || [],
+      receipt.fromPurseDelta || 0,
+      `SENT TO ${receipt.toTeam.short_code}`
+    );
+    drawTeamBox(
+      receipt.toTeam,
+      540,
+      100,
+      receipt.swapMoves?.length ? receipt.swapMoves : [],
+      receipt.toPurseDelta || 0,
+      receipt.swapMoves?.length ? `SENT TO ${receipt.fromTeam.short_code}` : 'ALL-CASH TRADE'
+    );
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 38px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⇄', width / 2, 320);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 16px system-ui, -apple-system, sans-serif';
+    ctx.fillText('DSEC AUCTION • OFFICIAL FRANCHISE TRADE RECEIPT', width / 2, 578);
+
+    const link = document.createElement('a');
+    link.download = `${receipt.fromTeam.short_code}_${receipt.toTeam.short_code}_Trade.jpg`;
+    link.href = canvas.toDataURL('image/jpeg', 0.95);
+    link.click();
   };
 
   const handleRevokeTrade = async (tradeId, summary) => {
@@ -374,7 +496,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     <ArrowLeftRight className="w-4 h-4 text-amber-400" />
                     <span>Trade Player (Cash or Multi-Player Swap)</span>
                   </div>
-                  {(tradeFromTeamId || tradePlayerId || tradePlayer2Id || tradeToTeamId || tradeSwapPlayerId || tradeSwapPlayer2Id || tradePriceLakhs) && (
+                  {(tradeFromTeamId || tradePlayerId || tradePlayer2Id || tradeToTeamId || tradeSwapPlayerId || tradeSwapPlayer2Id || tradePriceLakhs || tradeSwapPriceLakhs) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -385,6 +507,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                         setTradeSwapPlayerId('');
                         setTradeSwapPlayer2Id('');
                         setTradePriceLakhs('');
+                        setTradeSwapPriceLakhs('');
                       }}
                       className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
                     >
@@ -510,17 +633,26 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                     value={tradePriceLakhs}
                     onChange={(e) => setTradePriceLakhs(e.target.value)}
                     disabled={Boolean(tradePlayer2Id)}
-                    placeholder="Override Price (Lakhs, opt.)"
+                    placeholder="Outgoing Price (Lakhs, opt.)"
                     className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
                   />
-                  <button
-                    type="submit"
-                    disabled={busy || !tradePlayerId || !tradeToTeamId}
-                    className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-40"
-                  >
-                    {tradeSwapPlayerId ? 'Execute Swap Trade' : 'Execute Cash Trade'}
-                  </button>
+                  <input
+                    type="number"
+                    min="0"
+                    value={tradeSwapPriceLakhs}
+                    onChange={(e) => setTradeSwapPriceLakhs(e.target.value)}
+                    disabled={!tradeSwapPlayerId || Boolean(tradeSwapPlayer2Id)}
+                    placeholder="Swap Price (Lakhs, opt.)"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white disabled:opacity-40"
+                  />
                 </div>
+                <button
+                  type="submit"
+                  disabled={busy || !tradePlayerId || !tradeToTeamId}
+                  className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-40"
+                >
+                  {tradeSwapPlayerId ? 'Execute Swap Trade' : 'Execute Cash Trade'}
+                </button>
 
                 {(() => {
                   const tradeGroups = new Map();
@@ -1014,6 +1146,132 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           retainedSetId={retainedSetId}
           onClose={() => setSelectedSquadTeamId(null)}
         />
+      )}
+
+      {tradeReceipt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"
+          onClick={() => setTradeReceipt(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl border border-amber-400/40 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950/80 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-black uppercase tracking-widest">
+                🤝 Official Trade Confirmed • {tradeReceipt.seasonName}
+              </div>
+              <h3 className="text-xl font-black text-white">Franchise Trade Summary</h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-11 gap-3 items-stretch">
+              {/* From Team */}
+              <div className="sm:col-span-5 rounded-2xl border border-white/10 bg-slate-900/90 p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <TeamBadge team={tradeReceipt.fromTeam} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-white truncate">{tradeReceipt.fromTeam.name}</div>
+                    <div
+                      className={`text-xs font-bold ${
+                        (tradeReceipt.fromPurseDelta || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      Purse:{' '}
+                      {(tradeReceipt.fromPurseDelta || 0) > 0
+                        ? `+${formatCr(tradeReceipt.fromPurseDelta)}`
+                        : (tradeReceipt.fromPurseDelta || 0) < 0
+                        ? `-${formatCr(Math.abs(tradeReceipt.fromPurseDelta))}`
+                        : '±₹0.00 Cr (Same)'}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Sent to {tradeReceipt.toTeam.short_code}
+                  </div>
+                  {(tradeReceipt.fromMoves || []).map((m, i) => (
+                    <div key={i} className="p-2.5 rounded-xl bg-slate-950/80 border border-white/10">
+                      <div className="text-xs font-extrabold text-white">{m.name}</div>
+                      <div className="text-[11px] text-sky-300 font-semibold">
+                        {m.role} •{' '}
+                        {m.prevPrice !== m.nextPrice
+                          ? `${formatCr(m.prevPrice)} → ${formatCr(m.nextPrice)}`
+                          : formatCr(m.nextPrice)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-1 flex items-center justify-center text-2xl font-black text-amber-400">
+                ⇄
+              </div>
+
+              {/* To Team */}
+              <div className="sm:col-span-5 rounded-2xl border border-white/10 bg-slate-900/90 p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <TeamBadge team={tradeReceipt.toTeam} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-white truncate">{tradeReceipt.toTeam.name}</div>
+                    <div
+                      className={`text-xs font-bold ${
+                        (tradeReceipt.toPurseDelta || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      Purse:{' '}
+                      {(tradeReceipt.toPurseDelta || 0) > 0
+                        ? `+${formatCr(tradeReceipt.toPurseDelta)}`
+                        : (tradeReceipt.toPurseDelta || 0) < 0
+                        ? `-${formatCr(Math.abs(tradeReceipt.toPurseDelta))}`
+                        : '±₹0.00 Cr (Same)'}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    {tradeReceipt.swapMoves?.length
+                      ? `Sent to ${tradeReceipt.fromTeam.short_code}`
+                      : 'All-Cash Deal'}
+                  </div>
+                  {tradeReceipt.swapMoves?.length ? (
+                    tradeReceipt.swapMoves.map((m, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-slate-950/80 border border-white/10">
+                        <div className="text-xs font-extrabold text-white">{m.name}</div>
+                        <div className="text-[11px] text-amber-300 font-semibold">
+                          {m.role} •{' '}
+                          {m.prevPrice !== m.nextPrice
+                            ? `${formatCr(m.prevPrice)} → ${formatCr(m.nextPrice)}`
+                            : formatCr(m.nextPrice)}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-dashed border-white/10 text-xs text-slate-400 text-center">
+                      No swap players
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => handleSaveTradeJpg(tradeReceipt)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Save Trade Photo (.jpg)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTradeReceipt(null)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
