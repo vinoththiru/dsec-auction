@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const USE_PG = Boolean(process.env.DATABASE_URL);
+const DEFAULT_ADMIN_PIN = process.env.ADMIN_PIN || '8689';
 
 function toPgParams(sql) {
   let idx = 0;
@@ -270,11 +271,11 @@ async function initDb() {
   if (!existingState) {
     await db.run(
       `INSERT INTO auction_state (id, status, bid_increment, admin_pin, spectator_pin, updated_at)
-       VALUES (1, 'setup', 25, '8689', '5555', ?)`,
-      [new Date().toISOString()]
+       VALUES (1, 'setup', 25, ?, '5555', ?)`,
+      [DEFAULT_ADMIN_PIN, new Date().toISOString()]
     );
   } else {
-    await db.run("UPDATE auction_state SET admin_pin = '8689' WHERE id = 1 AND admin_pin = '1234'");
+    await db.run("UPDATE auction_state SET admin_pin = ? WHERE id = 1 AND admin_pin = '1234'", [DEFAULT_ADMIN_PIN]);
     await db.run("UPDATE auction_state SET timer_seconds = 60 WHERE id = 1 AND timer_seconds = 45");
   }
 
@@ -310,7 +311,7 @@ async function initDb() {
           legacy?.bid_increment ?? 25,
           legacy?.timer_seconds ?? 60,
           legacy?.bid_deadline || null,
-          legacy?.admin_pin || '8689',
+          legacy?.admin_pin || DEFAULT_ADMIN_PIN,
           legacy?.spectator_pin || '5555',
           legacy?.updated_at || new Date().toISOString(),
         ]

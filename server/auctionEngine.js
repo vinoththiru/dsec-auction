@@ -334,8 +334,8 @@ async function createSeason({ name, year, players, teams, retainedPlayers = [], 
     await tx.run(
       `INSERT INTO season_states (
         season_id, status, bid_increment, timer_seconds, admin_pin, spectator_pin, updated_at
-      ) VALUES (?, 'setup', ?, 60, '8689', '5555', ?)`,
-      [seasonId, Number(bidIncrement) || 25, nowIso()]
+      ) VALUES (?, 'setup', ?, 60, ?, '5555', ?)`,
+      [seasonId, Number(bidIncrement) || 25, process.env.ADMIN_PIN || '8689', nowIso()]
     );
 
     await populateSeasonData(tx, seasonId, { players, teams, retainedPlayers, bidIncrement });
@@ -1915,8 +1915,8 @@ async function rolloverSeason({
     await tx.run(
       `INSERT INTO season_states (
         season_id, status, bid_increment, timer_seconds, admin_pin, spectator_pin, updated_at
-      ) VALUES (?, 'setup', ?, 60, '8689', '5555', ?)`,
-      [seasonId, Number(bidIncrement) || 25, nowIso()]
+      ) VALUES (?, 'setup', ?, 60, ?, '5555', ?)`,
+      [seasonId, Number(bidIncrement) || 25, process.env.ADMIN_PIN || '8689', nowIso()]
     );
 
     await populateSeasonData(tx, seasonId, {
