@@ -103,9 +103,9 @@ export default function PlayerSpotlightCard({
 
   if (!player) {
     return (
-      <div className="rounded-3xl border border-[#6e233e]/20 genz-card p-10 text-center flex flex-col items-center justify-center min-h-[320px] shadow-2xl">
-        <div className="w-16 h-16 rounded-2xl bg-[#fdece6] border border-[#6e233e]/25 flex items-center justify-center mb-4">
-          <Sparkles className="w-8 h-8 text-[#6e233e]" />
+      <div className="rounded-3xl border border-white/10 genz-card p-10 text-center flex flex-col items-center justify-center min-h-[320px] shadow-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-[#34d399]/15 border border-[#34d399]/30 flex items-center justify-center mb-4">
+          <Sparkles className="w-8 h-8 text-[#34d399]" />
         </div>
         <div className="text-2xl font-black text-white">
           {currentSet ? currentSet.name : 'Auction Stage'}
@@ -181,20 +181,20 @@ export default function PlayerSpotlightCard({
         <div className="flex-1 flex flex-col justify-between w-full text-center md:text-left">
           <div>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2 mb-2">
-              <span className="px-3 py-0.5 rounded-full bg-[#6e233e] text-[#ffffff] text-xs font-bold uppercase tracking-wider">
+              <span className="px-3 py-0.5 rounded-full bg-[#34d399] text-[#091510] text-xs font-bold uppercase tracking-wider">
                 {currentSet?.name || 'Active Set'}
               </span>
               <span className="px-3 py-0.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">
                 {player.role}
               </span>
               {player.stats?.Country && (
-                <span className="px-3 py-0.5 rounded-full bg-[#fdf2ee] border border-[#6e233e]/20 text-[#5c3442] text-xs font-semibold">
+                <span className="px-3 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-300 text-xs font-semibold">
                   {player.stats.Country}
                   {player.stats.State ? ` (${player.stats.State})` : ''}
                 </span>
               )}
               {player.stats?.Status && (
-                <span className="px-3 py-0.5 rounded-full bg-[#fdece6] border border-[#6e233e]/20 text-[#6e233e] text-xs font-semibold">
+                <span className="px-3 py-0.5 rounded-full bg-[#34d399]/15 border border-[#34d399]/30 text-[#34d399] text-xs font-semibold">
                   {player.stats.Status}
                 </span>
               )}
