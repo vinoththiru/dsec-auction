@@ -98,6 +98,28 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
     }
   });
 
+  const [captainId, setCaptainId] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || 'null')?.captainId || null;
+    } catch {
+      return null;
+    }
+  });
+  const [viceCaptainId, setViceCaptainId] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || 'null')?.viceCaptainId || null;
+    } catch {
+      return null;
+    }
+  });
+  const [wicketKeeperId, setWicketKeeperId] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || 'null')?.wicketKeeperId || null;
+    } catch {
+      return null;
+    }
+  });
+
   const [roleFilter, setRoleFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [dragOverTarget, setDragOverTarget] = useState(null);
@@ -107,15 +129,21 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
   useEffect(() => {
     setXiSlots((prev) => prev.map((id) => (id && squadIds.has(id) ? id : null)));
     setImpactSlot((prev) => (prev && squadIds.has(prev) ? prev : null));
+    setCaptainId((prev) => (prev && squadIds.has(prev) ? prev : null));
+    setViceCaptainId((prev) => (prev && squadIds.has(prev) ? prev : null));
+    setWicketKeeperId((prev) => (prev && squadIds.has(prev) ? prev : null));
   }, [squadIds]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ xiSlots, impactSlot, customRoles }));
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ xiSlots, impactSlot, customRoles, captainId, viceCaptainId, wicketKeeperId })
+      );
     } catch {
       // ignore storage quota errors
     }
-  }, [storageKey, xiSlots, impactSlot, customRoles]);
+  }, [storageKey, xiSlots, impactSlot, customRoles, captainId, viceCaptainId, wicketKeeperId]);
 
   const getEffectiveRole = (player, xiIndex = null) => {
     if (!player) return 'Batsman';
@@ -164,9 +192,27 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
   const clearSlot = (targetType, targetIndex = null) => {
     if (targetType === 'xi') {
+      const removedId = xiSlots[targetIndex];
       setXiSlots((prev) => prev.map((id, i) => (i === targetIndex ? null : id)));
+      if (removedId) {
+        if (captainId === removedId) setCaptainId(null);
+        if (viceCaptainId === removedId) setViceCaptainId(null);
+        if (wicketKeeperId === removedId) setWicketKeeperId(null);
+      }
     } else {
       setImpactSlot(null);
+    }
+  };
+
+  const toggleLeadership = (kind, playerId) => {
+    if (kind === 'C') {
+      setCaptainId((prev) => (prev === playerId ? null : playerId));
+      if (viceCaptainId === playerId) setViceCaptainId(null);
+    } else if (kind === 'VC') {
+      setViceCaptainId((prev) => (prev === playerId ? null : playerId));
+      if (captainId === playerId) setCaptainId(null);
+    } else if (kind === 'WK') {
+      setWicketKeeperId((prev) => (prev === playerId ? null : playerId));
     }
   };
 
@@ -272,8 +318,13 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
       if (pl) {
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 24px system-ui, -apple-system, sans-serif';
-        const label = pl.is_overseas ? `${pl.name} (OS)` : pl.name;
-        ctx.fillText(label.slice(0, 26), x + 88, y + 82);
+        const tags = [];
+        if (pl.id === captainId) tags.push('C');
+        if (pl.id === viceCaptainId) tags.push('VC');
+        if (pl.id === wicketKeeperId) tags.push('WK');
+        if (pl.is_overseas) tags.push('OS');
+        const label = tags.length > 0 ? `${pl.name} (${tags.join(', ')})` : pl.name;
+        ctx.fillText(label.slice(0, 28), x + 88, y + 82);
 
         ctx.fillStyle = '#38bdf8';
         ctx.font = '700 17px system-ui, -apple-system, sans-serif';
@@ -461,6 +512,21 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            {captainId && playerById.get(captainId) && (
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300">
+                👑 C: {playerById.get(captainId).name}
+              </span>
+            )}
+            {viceCaptainId && playerById.get(viceCaptainId) && (
+              <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300">
+                ⭐ VC: {playerById.get(viceCaptainId).name}
+              </span>
+            )}
+            {wicketKeeperId && playerById.get(wicketKeeperId) && (
+              <span className="px-2 py-0.5 rounded bg-teal-500/20 border border-teal-400/40 text-teal-300">
+                🧤 WK: {playerById.get(wicketKeeperId).name}
+              </span>
+            )}
             <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">BAT: {roleCounts.Batsman}</span>
             <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">WK: {roleCounts.WK}</span>
             <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">AR: {roleCounts['All-rounder']}</span>
@@ -666,17 +732,52 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                       </div>
 
                       {player && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            clearSlot('xi', idx);
-                          }}
-                          title="Remove from slot"
-                          className="p-1 rounded-lg bg-slate-900/80 hover:bg-rose-600/80 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => toggleLeadership('C', player.id)}
+                            title="Assign Captain (C)"
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-black cursor-pointer transition ${
+                              captainId === player.id
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-slate-900/80 text-slate-400 hover:text-amber-300'
+                            }`}
+                          >
+                            C
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleLeadership('VC', player.id)}
+                            title="Assign Vice-Captain (VC)"
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-black cursor-pointer transition ${
+                              viceCaptainId === player.id
+                                ? 'bg-sky-400 text-slate-950'
+                                : 'bg-slate-900/80 text-slate-400 hover:text-sky-300'
+                            }`}
+                          >
+                            VC
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleLeadership('WK', player.id)}
+                            title="Assign Wicket-Keeper (WK)"
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-black cursor-pointer transition ${
+                              wicketKeeperId === player.id
+                                ? 'bg-teal-400 text-slate-950'
+                                : 'bg-slate-900/80 text-slate-400 hover:text-teal-300'
+                            }`}
+                          >
+                            WK
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => clearSlot('xi', idx)}
+                            title="Remove from slot"
+                            className="p-1 rounded-lg bg-slate-900/80 hover:bg-rose-600/80 text-slate-400 hover:text-white transition cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
