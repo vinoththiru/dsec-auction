@@ -103,9 +103,9 @@ export default function PlayerSpotlightCard({
 
   if (!player) {
     return (
-      <div className="rounded-3xl border border-amber-400/20 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-10 text-center flex flex-col items-center justify-center min-h-[320px] shadow-2xl">
-        <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center mb-4">
-          <Sparkles className="w-8 h-8 text-amber-400" />
+      <div className="rounded-3xl border border-[#6e233e]/20 genz-card p-10 text-center flex flex-col items-center justify-center min-h-[320px] shadow-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-[#fdece6] border border-[#6e233e]/25 flex items-center justify-center mb-4">
+          <Sparkles className="w-8 h-8 text-[#6e233e]" />
         </div>
         <div className="text-2xl font-black text-white">
           {currentSet ? currentSet.name : 'Auction Stage'}
@@ -121,7 +121,7 @@ export default function PlayerSpotlightCard({
             <button
               type="button"
               onClick={onDrawRandom}
-              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-slate-950 font-black text-base shadow-xl shadow-amber-500/25 transition-all duration-150 cursor-pointer"
+              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl genz-btn-lime text-base shadow-xl transition-all duration-150 cursor-pointer"
             >
               <Shuffle className="w-5 h-5" />
               Select Random Player
@@ -130,7 +130,7 @@ export default function PlayerSpotlightCard({
             <button
               type="button"
               onClick={onAdvanceSet}
-              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 active:scale-95 text-white font-black text-base shadow-xl shadow-indigo-500/25 transition-all duration-150 cursor-pointer"
+              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl genz-btn-violet text-base shadow-xl transition-all duration-150 cursor-pointer"
             >
               <ArrowRight className="w-5 h-5" />
               Advance to Next Set
@@ -181,20 +181,20 @@ export default function PlayerSpotlightCard({
         <div className="flex-1 flex flex-col justify-between w-full text-center md:text-left">
           <div>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2 mb-2">
-              <span className="px-3 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
+              <span className="px-3 py-0.5 rounded-full bg-[#6e233e] text-[#ffffff] text-xs font-bold uppercase tracking-wider">
                 {currentSet?.name || 'Active Set'}
               </span>
               <span className="px-3 py-0.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">
                 {player.role}
               </span>
               {player.stats?.Country && (
-                <span className="px-3 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 text-xs font-semibold">
+                <span className="px-3 py-0.5 rounded-full bg-[#fdf2ee] border border-[#6e233e]/20 text-[#5c3442] text-xs font-semibold">
                   {player.stats.Country}
                   {player.stats.State ? ` (${player.stats.State})` : ''}
                 </span>
               )}
               {player.stats?.Status && (
-                <span className="px-3 py-0.5 rounded-full bg-purple-500/15 border border-purple-400/30 text-purple-200 text-xs font-semibold">
+                <span className="px-3 py-0.5 rounded-full bg-[#fdece6] border border-[#6e233e]/20 text-[#6e233e] text-xs font-semibold">
                   {player.stats.Status}
                 </span>
               )}
@@ -291,7 +291,7 @@ export default function PlayerSpotlightCard({
                   type="button"
                   disabled={!state.highest_bidder_team_id}
                   onClick={onFinalize}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-[#ffffff] font-black text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
                 >
                   <Gavel className="w-4 h-4" /> Mark SOLD
                 </button>
@@ -299,7 +299,7 @@ export default function PlayerSpotlightCard({
                   type="button"
                   disabled={Boolean(state.highest_bidder_team_id)}
                   onClick={onFinalize}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-white font-bold text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-[#ffffff] font-bold text-sm disabled:opacity-40 transition-all duration-150 cursor-pointer"
                 >
                   <Ban className="w-4 h-4" /> Mark UNSOLD
                 </button>

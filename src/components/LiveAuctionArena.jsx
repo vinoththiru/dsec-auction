@@ -127,14 +127,14 @@ export default function LiveAuctionArena({
                 key={s.id}
                 onClick={() => setSelectedSetId(s.id)}
                 title={`View players in ${s.name}`}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-125 active:scale-95 transition-all duration-150 ${
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-95 active:scale-95 transition-all duration-150 ${
                   s.id === state.current_set_id
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                    ? 'border-[#6e233e] bg-[#6e233e] text-[#ffffff]'
                     : s.status === 'completed'
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700'
                     : s.status === 'skipped'
-                    ? 'border-slate-600 bg-slate-800/50 text-slate-400 line-through'
-                    : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                    ? 'border-[#6e233e]/15 bg-[#fdf2ee] text-slate-400 line-through'
+                    : 'border-[#6e233e]/15 bg-[#fffaf8] text-slate-400 hover:text-[#6e233e]'
                 }`}
               >
                 {s.name}
