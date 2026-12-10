@@ -443,6 +443,8 @@ async function drawNextPlayerInternal(tx, seasonId) {
     [chosen.id, deadline, nowIso(), seasonId]
   );
 
+  await tryAutoBid(tx, seasonId);
+
   return chosen;
 }
 
@@ -562,6 +564,8 @@ async function drawSpecificPlayer(playerId) {
        WHERE season_id = ?`,
       [targetSet.id, player.id, deadline, nowIso(), seasonId]
     );
+
+    await tryAutoBid(tx, seasonId);
 
     return {
       event: 'PLAYER_DRAWN',
@@ -779,6 +783,8 @@ async function confirmBid({ teamId, amount, expectedAmount } = {}) {
       'INSERT INTO bids_transactions (id, season_id, player_id, team_id, action, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [uid(), seasonId, player.id, team.id, 'BID', finalAmount, nowIso()]
     );
+
+    await tryAutoBid(tx, seasonId);
 
     const updatedState = await tx.get('SELECT * FROM season_states WHERE season_id = ?', [seasonId]);
     return {
@@ -2134,6 +2140,104 @@ async function createWorkspace({
   });
 }
 
+async function tryAutoBid(tx, seasonId) {
+  const state = await tx.get('SELECT * FROM season_states WHERE season_id = ?', [seasonId]);
+  if (!state || state.status !== 'live' || !state.current_player_id || state.pending_bid_team_id) {
+    return null;
+  }
+  const player = await tx.get('SELECT * FROM players WHERE id = ?', [state.current_player_id]);
+  if (!player) return null;
+
+  const entries = await tx.all(
+    'SELECT * FROM team_watchlists WHERE season_id = ? AND player_id = ? ORDER BY updated_at ASC',
+    [seasonId, player.id]
+  );
+  if (entries.length === 0) return null;
+
+  const isOpeningDrop = state.current_bid == null;
+  for (const w of entries) {
+    if (isOpeningDrop && Number(w.auto_start_bid) !== 1) continue;
+    if (!isOpeningDrop && (w.max_auto_bid == null || Number(w.max_auto_bid) <= 0)) continue;
+
+    const team = await tx.get('SELECT * FROM teams WHERE id = ? AND season_id = ?', [w.team_id, seasonId]);
+    if (!team) continue;
+
+    const check = canTeamBid(team, player, state);
+    if (!check.allowed) continue;
+
+    if (w.max_auto_bid != null && Number(w.max_auto_bid) > 0 && check.nextBid > Number(w.max_auto_bid)) {
+      continue;
+    }
+
+    await tx.run(
+      'UPDATE season_states SET pending_bid_team_id = ?, pending_bid_amount = ?, updated_at = ? WHERE season_id = ?',
+      [team.id, check.nextBid, nowIso(), seasonId]
+    );
+    return { teamId: team.id, teamShortCode: team.short_code, amount: check.nextBid };
+  }
+  return null;
+}
+
+async function getTeamWatchlist(teamId) {
+  if (!teamId) return [];
+  const activeSeason = await getActiveSeason(db);
+  return db.all(
+    'SELECT * FROM team_watchlists WHERE season_id = ? AND team_id = ? ORDER BY updated_at DESC',
+    [activeSeason.id, teamId]
+  );
+}
+
+async function upsertWatchlistItem({ teamId, playerId, autoStartBid = false, maxAutoBid = null }) {
+  if (!teamId || !playerId) throw new Error('teamId and playerId are required.');
+
+  return withTx(async (tx) => {
+    const activeSeason = await getActiveSeason(tx);
+    const seasonId = activeSeason.id;
+    const player = await tx.get('SELECT * FROM players WHERE id = ? AND season_id = ?', [playerId, seasonId]);
+    if (!player) throw new Error('Player not found in active season.');
+
+    const maxVal = maxAutoBid != null && maxAutoBid !== '' ? Number(maxAutoBid) : null;
+    if (maxVal != null && (!Number.isFinite(maxVal) || maxVal < 0)) {
+      throw new Error('Invalid max auto-bid amount.');
+    }
+    if (maxVal != null && maxVal > 0 && maxVal < Number(player.base_price)) {
+      throw new Error(`Max auto-bid must be at least base price (₹${(Number(player.base_price) / 100).toFixed(2)} Cr).`);
+    }
+
+    const existing = await tx.get(
+      'SELECT id FROM team_watchlists WHERE team_id = ? AND player_id = ?',
+      [teamId, playerId]
+    );
+    if (existing) {
+      await tx.run(
+        'UPDATE team_watchlists SET auto_start_bid = ?, max_auto_bid = ?, updated_at = ? WHERE id = ?',
+        [autoStartBid ? 1 : 0, maxVal, nowIso(), existing.id]
+      );
+    } else {
+      await tx.run(
+        'INSERT INTO team_watchlists (id, season_id, team_id, player_id, auto_start_bid, max_auto_bid, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uid(), seasonId, teamId, playerId, autoStartBid ? 1 : 0, maxVal, nowIso()]
+      );
+    }
+
+    return db.all('SELECT * FROM team_watchlists WHERE season_id = ? AND team_id = ? ORDER BY updated_at DESC', [
+      seasonId,
+      teamId,
+    ]);
+  });
+}
+
+async function removeWatchlistItem({ teamId, playerId }) {
+  if (!teamId || !playerId) throw new Error('teamId and playerId are required.');
+  const activeSeason = await getActiveSeason(db);
+  await db.run('DELETE FROM team_watchlists WHERE season_id = ? AND team_id = ? AND player_id = ?', [
+    activeSeason.id,
+    teamId,
+    playerId,
+  ]);
+  return getTeamWatchlist(teamId);
+}
+
 module.exports = {
   runWithWorkspace,
   getWorkspaceId,
@@ -2166,4 +2270,7 @@ module.exports = {
   toggleRetention,
   revokeRelease,
   rolloverSeason,
+  getTeamWatchlist,
+  upsertWatchlistItem,
+  removeWatchlistItem,
 };

@@ -451,6 +451,43 @@ app.post('/api/auction/switch-set', requireRole('auctioneer'), (req, res) => {
   handleAction(res, () => engine.switchToSet(setId));
 });
 
+app.get('/api/watchlist', requireRole('team'), async (req, res) => {
+  try {
+    const items = await engine.getTeamWatchlist(req.auth.teamId);
+    res.json({ items });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to load watchlist' });
+  }
+});
+
+app.post('/api/watchlist/save', requireRole('team'), async (req, res) => {
+  try {
+    const { playerId, autoStartBid, maxAutoBid } = req.body || {};
+    const items = await engine.upsertWatchlistItem({
+      teamId: req.auth.teamId,
+      playerId,
+      autoStartBid: Boolean(autoStartBid),
+      maxAutoBid,
+    });
+    res.json({ ok: true, items });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to save watchlist item' });
+  }
+});
+
+app.post('/api/watchlist/remove', requireRole('team'), async (req, res) => {
+  try {
+    const { playerId } = req.body || {};
+    const items = await engine.removeWatchlistItem({
+      teamId: req.auth.teamId,
+      playerId,
+    });
+    res.json({ ok: true, items });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to remove watchlist item' });
+  }
+});
+
 app.post('/api/auction/bid/submit', requireRole('team'), (req, res) => {
   const { teamId, expectedAmount } = req.body || {};
   if (req.auth.teamId !== teamId) {

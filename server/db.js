@@ -222,6 +222,17 @@ async function initDb() {
       text TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS team_watchlists (
+      id TEXT PRIMARY KEY,
+      season_id TEXT NOT NULL,
+      team_id TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      auto_start_bid INTEGER NOT NULL DEFAULT 0,
+      max_auto_bid ${numType},
+      updated_at TEXT NOT NULL,
+      UNIQUE(team_id, player_id)
+    );
   `);
 
   if (USE_PG) {

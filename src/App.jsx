@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList, Gavel } from 'lucide-react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList, Gavel, Star } from 'lucide-react';
 import RoleLoginModal from './components/RoleLoginModal';
 import PreAuctionSetup from './components/PreAuctionSetup';
 import LiveAuctionArena from './components/LiveAuctionArena';
@@ -9,6 +9,10 @@ import VoiceRoomBar from './components/VoiceRoomBar';
 import LiveChatDrawer from './components/LiveChatDrawer';
 import AudioSettingsModal from './components/AudioSettingsModal';
 import PlayingXIModal from './components/PlayingXIModal';
+import TeamWatchlistModal from './components/TeamWatchlistModal';
+import TeamLedgerGrid from './components/TeamLedgerGrid';
+import TeamBadge from './components/TeamBadge';
+import { formatCr } from './utils/formatPrice';
 import { soundFx } from './utils/soundFx';
 
 export default function App() {
@@ -17,6 +21,8 @@ export default function App() {
   const [hammerEvent, setHammerEvent] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
   const [showPlayingXIHeader, setShowPlayingXIHeader] = useState(false);
+  const [showWatchlistModal, setShowWatchlistModal] = useState(false);
+  const [watchlist, setWatchlist] = useState([]);
   const [auctioneerViewingSetup, setAuctioneerViewingSetup] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(null);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
@@ -177,6 +183,24 @@ export default function App() {
   }, [connected, session, workspaceId]);
 
   useEffect(() => {
+    if (session?.role === 'team' && session?.token) {
+      fetch('/api/watchlist', {
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          'x-workspace-id': workspaceId,
+        },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.items) setWatchlist(data.items);
+        })
+        .catch(() => {});
+    } else {
+      setWatchlist([]);
+    }
+  }, [session, workspaceId, snapshot?.activeSeason?.id]);
+
+  useEffect(() => {
     if (connected && wsRef.current?.readyState === 1 && session?.role === 'team' && session?.teamId && session?.clientId) {
       wsRef.current.send(
         JSON.stringify({
@@ -323,6 +347,18 @@ export default function App() {
           onClose={() => setShowPlayingXIHeader(false)}
         />
       )}
+      {showWatchlistModal && myTeam && (
+        <TeamWatchlistModal
+          team={myTeam}
+          players={snapshot.players}
+          sets={snapshot.sets}
+          watchlist={watchlist}
+          token={session.token}
+          workspaceId={workspaceId}
+          onWatchlistUpdate={setWatchlist}
+          onClose={() => setShowWatchlistModal(false)}
+        />
+      )}
       {exitConfirmModal}
       </>
     );
@@ -412,14 +448,24 @@ export default function App() {
             </button>
 
             {session.role === 'team' && myTeam && (
-              <button
-                type="button"
-                onClick={() => setShowPlayingXIHeader(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Playing XI</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowWatchlistModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-bold text-amber-300 cursor-pointer"
+                >
+                  <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                  <span className="hidden sm:inline">Shortlist ({watchlist.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPlayingXIHeader(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Playing XI</span>
+                </button>
+              </>
             )}
 
             {state.status !== 'setup' && (
@@ -491,6 +537,49 @@ export default function App() {
         ) : state.status === 'setup' || (isAuctioneer && auctioneerViewingSetup) ? (
           isAuctioneer ? (
             <PreAuctionSetup snapshot={snapshot} onAction={performAction} />
+          ) : session.role === 'team' && myTeam ? (
+            <div className="max-w-7xl mx-auto space-y-6">
+              <div className="rounded-2xl border border-sky-400/30 bg-slate-900/85 p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <TeamBadge team={myTeam} size="lg" />
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                      🏏 Pre-Auction Team War Room • Waiting for Auctioneer to Start
+                    </div>
+                    <h2 className="text-xl font-black text-white">{myTeam.name}</h2>
+                    <div className="text-xs text-slate-300 mt-0.5">
+                      Purse Left: <span className="text-emerald-400 font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
+                      {myTeam.remaining_slots} open slots • {myTeam.remaining_foreign_slots} overseas slots
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowWatchlistModal(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                  >
+                    <Star className="w-4 h-4" />
+                    Shortlist &amp; Auto-Bid ({watchlist.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPlayingXIHeader(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                  >
+                    <ClipboardList className="w-4 h-4" />
+                    🏏 Playing XI + Impact
+                  </button>
+                </div>
+              </div>
+
+              <TeamLedgerGrid
+                teams={snapshot.teams}
+                players={snapshot.players}
+                sets={snapshot.sets}
+                highlightTeamId={myTeam.id}
+              />
+            </div>
           ) : (
             <div className="max-w-lg mx-auto mt-16 text-center p-8 rounded-3xl border border-white/10 bg-slate-900/80">
               <h2 className="text-xl font-bold text-white">Auction Has Not Started Yet</h2>
@@ -500,7 +589,13 @@ export default function App() {
             </div>
           )
         ) : (
-          <LiveAuctionArena snapshot={snapshot} session={session} onAction={performAction} />
+          <LiveAuctionArena
+            snapshot={snapshot}
+            session={session}
+            onAction={performAction}
+            watchlist={watchlist}
+            onOpenWatchlist={() => setShowWatchlistModal(true)}
+          />
         )}
       </main>
       <LiveChatDrawer
@@ -524,6 +619,18 @@ export default function App() {
           players={snapshot.players}
           seasonId={snapshot.activeSeason?.id}
           onClose={() => setShowPlayingXIHeader(false)}
+        />
+      )}
+      {showWatchlistModal && myTeam && (
+        <TeamWatchlistModal
+          team={myTeam}
+          players={snapshot.players}
+          sets={snapshot.sets}
+          watchlist={watchlist}
+          token={session.token}
+          workspaceId={workspaceId}
+          onWatchlistUpdate={setWatchlist}
+          onClose={() => setShowWatchlistModal(false)}
         />
       )}
       {exitConfirmModal}
