@@ -469,7 +469,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
             <button
               type="button"
               onClick={handleExportJpg}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-xs font-bold text-white cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full genz-btn-lime text-xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> Export JPG
             </button>
@@ -513,18 +513,18 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             {captainId && playerById.get(captainId) && (
-              <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300">
-                👑 C: {playerById.get(captainId).name}
+              <span className="px-2 py-0.5 rounded-full bg-[#5b1e35]/40 border border-[#d98ca3]/40 text-[#f0c4d2]">
+                C: {playerById.get(captainId).name}
               </span>
             )}
             {viceCaptainId && playerById.get(viceCaptainId) && (
-              <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300">
-                ⭐ VC: {playerById.get(viceCaptainId).name}
+              <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-slate-200">
+                VC: {playerById.get(viceCaptainId).name}
               </span>
             )}
             {wicketKeeperId && playerById.get(wicketKeeperId) && (
-              <span className="px-2 py-0.5 rounded bg-teal-500/20 border border-teal-400/40 text-teal-300">
-                🧤 WK: {playerById.get(wicketKeeperId).name}
+              <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-slate-200">
+                WK: {playerById.get(wicketKeeperId).name}
               </span>
             )}
             <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">BAT: {roleCounts.Batsman}</span>
@@ -566,10 +566,10 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                     key={rf}
                     type="button"
                     onClick={() => setRoleFilter(rf)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
                       roleFilter === rf
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                        ? 'bg-[#5b1e35] text-white border border-[#d98ca3]/40'
+                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
                     }`}
                   >
                     {rf}
@@ -787,8 +787,8 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
             {/* 12th Box: Impact Player */}
             <div className="pt-2 border-t border-white/10">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-blue-300 mb-2 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-blue-400" />
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#e8b4c4] mb-2 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-[#e8b4c4]" />
                 Impact Player Substitute (Slot 12)
               </h3>
               <div
@@ -805,16 +805,16 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                 }}
                 className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-2 transition ${
                   dragOverTarget === 'impact'
-                    ? 'border-blue-400 bg-blue-500/20'
+                    ? 'border-[#d98ca3] bg-[#5b1e35]/35'
                     : impactPlayer
-                    ? 'border-blue-400/60 bg-blue-950/40 cursor-grab active:cursor-grabbing'
+                    ? 'border-[#d98ca3]/50 bg-[#5b1e35]/25 cursor-grab active:cursor-grabbing'
                     : selectedPlayerId
-                    ? 'border-dashed border-blue-400/70 bg-blue-500/10 cursor-pointer'
-                    : 'border-dashed border-blue-400/30 bg-blue-950/15'
+                    ? 'border-dashed border-[#d98ca3]/60 bg-[#5b1e35]/15 cursor-pointer'
+                    : 'border-dashed border-[#d98ca3]/25 bg-[#120b0f]/60'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="px-2.5 py-1.5 rounded-xl bg-blue-500 text-white text-[11px] font-black shrink-0">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-[#5b1e35] border border-[#d98ca3]/35 text-white text-[11px] font-black shrink-0">
                     IMPACT
                   </div>
                   {impactPlayer ? (

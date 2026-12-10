@@ -100,19 +100,16 @@ export default function RoleLoginModal({
     <div className="min-h-screen flex items-center justify-center bg-genz-canvas p-4">
       <div className="w-full max-w-lg genz-card rounded-3xl p-8 shadow-2xl animate-card-enter">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-blue-300 text-xs font-semibold tracking-widest uppercase mb-3">
-            <span>🏏</span>
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#5b1e35]/30 border border-[#d98ca3]/30 text-[#f0c4d2] text-xs font-semibold tracking-widest uppercase mb-3">
             <span>IPL-Style Live Player Auction</span>
-            <span>🏆</span>
           </div>
           <h1 className="text-4xl font-black tracking-tight text-white inline-flex items-center justify-center gap-3">
-            <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl genz-btn-lime shadow-lg shadow-blue-500/25">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl genz-btn-lime shadow-lg">
               <Gavel className="w-6 h-6" />
             </span>
             <span>
-              DSEC <span className="text-blue-400">AUCTION</span>
+              DSEC <span className="text-[#e8b4c4]">AUCTION</span>
             </span>
-            <span className="text-3xl" aria-hidden="true">🏏</span>
           </h1>
           <p className="text-slate-400 text-sm mt-2">Select your room, season &amp; role to enter</p>
         </div>
@@ -120,7 +117,7 @@ export default function RoleLoginModal({
         {workspaces.length > 1 && (
           <div className="mb-4">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-blue-400" />
+              <Layers className="w-3.5 h-3.5 text-[#e8b4c4]" />
               Select Auction Room / Set
             </label>
             <select
@@ -130,7 +127,7 @@ export default function RoleLoginModal({
                 setPin('');
                 onWorkspaceChange?.(e.target.value);
               }}
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-blue-400 cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-xl bg-[#110a0e] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#d98ca3] cursor-pointer"
             >
               {workspaces.map((w) => (
                 <option key={w.id} value={w.id} className="bg-slate-900 text-white">
@@ -144,13 +141,13 @@ export default function RoleLoginModal({
         {seasons.length > 0 && (
           <div className="mb-5">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-blue-400" />
+              <Calendar className="w-3.5 h-3.5 text-[#e8b4c4]" />
               Select Auction Season / Year
             </label>
             <select
               value={selectedSeasonId || ''}
               onChange={(e) => handleSeasonSelect(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-blue-400 cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-xl bg-[#110a0e] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#d98ca3] cursor-pointer"
             >
               {seasons.map((s) => (
                 <option key={s.id} value={s.id} className="bg-slate-900 text-white">
@@ -171,12 +168,12 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'auctioneer'
-                ? 'border-blue-400 bg-blue-500/15 text-blue-300'
-                : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-white/25'
+                ? 'border-[#d98ca3] bg-[#5b1e35]/35 text-[#faf5f7]'
+                : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Shield className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">🔨 Auctioneer</div>
+            <Shield className="w-5 h-5 mx-auto mb-1.5 text-[#e8b4c4]" />
+            <div className="text-xs font-bold">Auctioneer</div>
           </button>
 
           <button
@@ -189,12 +186,12 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'team'
-                ? 'border-blue-400 bg-blue-500/15 text-blue-300'
-                : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-white/25'
+                ? 'border-[#d98ca3] bg-[#5b1e35]/35 text-[#faf5f7]'
+                : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Users className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">🏏 Team Rep</div>
+            <Users className="w-5 h-5 mx-auto mb-1.5 text-[#e8b4c4]" />
+            <div className="text-xs font-bold">Team Rep</div>
           </button>
 
           <button
@@ -206,12 +203,12 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'spectator'
-                ? 'border-blue-400 bg-blue-500/15 text-blue-300'
-                : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-white/25'
+                ? 'border-[#d98ca3] bg-[#5b1e35]/35 text-[#faf5f7]'
+                : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Eye className="w-5 h-5 mx-auto mb-1.5" />
-            <div className="text-xs font-bold">🎟️ Spectator</div>
+            <Eye className="w-5 h-5 mx-auto mb-1.5 text-[#e8b4c4]" />
+            <div className="text-xs font-bold">Spectator</div>
           </button>
         </div>
 
@@ -268,7 +265,7 @@ export default function RoleLoginModal({
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="Enter PIN"
                 autoComplete="new-password"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-400"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#110a0e] border border-white/15 text-white text-sm focus:outline-none focus:border-[#d98ca3]"
                 required
               />
             </div>
@@ -283,9 +280,9 @@ export default function RoleLoginModal({
           <button
             type="submit"
             disabled={loading || (selectedRole === 'team' && teams.length === 0)}
-            className="w-full py-3.5 rounded-2xl genz-btn-lime tracking-wide text-sm shadow-lg disabled:opacity-50 cursor-pointer"
+            className="w-full py-3.5 rounded-full genz-btn-lime tracking-wide text-sm shadow-lg disabled:opacity-50 cursor-pointer"
           >
-            {loading ? 'Verifying...' : '🏏 Enter Auction Room'}
+            {loading ? 'Verifying...' : 'Enter Auction Room'}
           </button>
         </form>
       </div>

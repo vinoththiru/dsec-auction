@@ -420,9 +420,9 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       <div className="genz-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Calendar className="w-4 h-4 text-blue-400" />
+            <Calendar className="w-4 h-4 text-[#e8b4c4]" />
             <span>Active Season:</span>
-            <span className="px-3 py-1 rounded-lg border border-blue-400/35 bg-blue-500/15 text-blue-200 text-xs font-bold">
+            <span className="px-3 py-1 rounded-full border border-[#d98ca3]/35 bg-[#5b1e35]/35 text-[#f0c4d2] text-xs font-bold">
               {activeSeason?.name || 'IPL'}
             </span>
           </div>
@@ -430,7 +430,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <button
               type="button"
               onClick={handleOpenSeasonTools}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl genz-btn-violet text-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full genz-btn-violet text-xs cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
               {showSeasonTools ? 'Close Retention / Trade / Rollover' : 'Retain / Trade / Rollover'}
@@ -438,7 +438,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <button
               type="button"
               onClick={() => setShowNewSeason((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl genz-btn-lime text-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full genz-btn-lime text-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               {showNewSeason ? 'Cancel New Season' : 'Add New Year / Season'}
@@ -1054,7 +1054,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       <div className="flex flex-wrap items-center justify-between gap-4 genz-card rounded-2xl p-6">
         <div>
           <h2 className="text-2xl font-black text-white">
-            🏟️ Pre-Auction War Room {activeSeason?.name ? `• ${activeSeason.name}` : ''}
+            Pre-Auction War Room {activeSeason?.name ? `• ${activeSeason.name}` : ''}
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             Review the loaded teams, sets, and player pool before starting the live auction.
@@ -1065,10 +1065,10 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             type="button"
             disabled={busy}
             onClick={handleStartAuction}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl genz-btn-lime text-sm shadow-lg disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full genz-btn-lime text-sm shadow-lg disabled:opacity-50 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
-            {busy ? 'Starting...' : '🏏 Start Auction'}
+            {busy ? 'Starting...' : 'Start Auction'}
           </button>
         )}
       </div>
@@ -1089,17 +1089,17 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Users className="w-4 h-4 text-blue-400" />
+                <Users className="w-4 h-4 text-[#e8b4c4]" />
                 {auctionPlayers.length} Auction Players
               </span>
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Layers className="w-4 h-4 text-blue-400" />
+                <Layers className="w-4 h-4 text-[#e8b4c4]" />
                 {auctionSets.length} Sets
               </span>
               <span className="font-semibold text-white">{snapshot.teams.length} Teams</span>
               <span className="text-xs text-slate-400">(Click any team to view current squad)</span>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-400/25 text-blue-300 font-semibold">
+            <span className="text-xs px-3 py-1 rounded-full bg-[#5b1e35]/35 border border-[#d98ca3]/30 text-[#f0c4d2] font-semibold">
               Pitch Ready
             </span>
           </div>
@@ -1114,14 +1114,14 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                   key={t.id}
                   type="button"
                   onClick={() => setSelectedSquadTeamId(t.id)}
-                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/10 hover:border-blue-400/40 transition cursor-pointer group"
+                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-[#110a0e]/80 hover:bg-[#1c1016] border border-white/10 hover:border-[#d98ca3]/45 transition cursor-pointer group"
                 >
                   <TeamBadge team={t} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-white truncate group-hover:text-blue-300 transition">
+                    <div className="text-sm font-bold text-white truncate group-hover:text-[#f0c4d2] transition">
                       {t.name}
                     </div>
-                    <div className="text-xs text-blue-300 font-semibold">
+                    <div className="text-xs text-[#e8b4c4] font-semibold">
                       {formatCr(t.remaining_purse)} left
                     </div>
                     <div className="text-[11px] text-slate-400">
@@ -1158,8 +1158,8 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-black uppercase tracking-widest">
-                🤝 Official Trade Confirmed • {tradeReceipt.seasonName}
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#5b1e35]/35 border border-[#d98ca3]/35 text-[#f0c4d2] text-xs font-black uppercase tracking-widest">
+                Official Trade Confirmed • {tradeReceipt.seasonName}
               </div>
               <h3 className="text-xl font-black text-white">Franchise Trade Summary</h3>
             </div>

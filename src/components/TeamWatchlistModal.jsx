@@ -89,8 +89,8 @@ export default function TeamWatchlistModal({
       setTimeout(() => setSavedId((cur) => (cur === playerId ? null : cur)), 2000);
       showToast(
         isNewBookmark
-          ? `⭐ ${pl?.name || 'Player'} added to shortlist!`
-          : `✅ Saved auto-bid settings for ${pl?.name || 'player'}!`
+          ? `${pl?.name || 'Player'} added to shortlist!`
+          : `Saved auto-bid settings for ${pl?.name || 'player'}!`
       );
     } catch (err) {
       setError(err.message);
@@ -130,16 +130,16 @@ export default function TeamWatchlistModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-blue-400/25 bg-[#0c111d]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-[#d98ca3]/25 bg-[#120b0f]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden animate-card-enter"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/10 bg-[#070a12]/80 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-white/10 bg-[#0b070a]/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <TeamBadge team={team} size="md" />
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Star className="w-4 h-4 text-blue-400 fill-blue-400" />
+                <Star className="w-4 h-4 text-[#e8b4c4] fill-[#e8b4c4]" />
                 <span>{team.short_code} Watchlist &amp; Auto-Bid Planner</span>
               </h2>
               <p className="text-xs text-slate-400">
@@ -160,7 +160,7 @@ export default function TeamWatchlistModal({
         {/* Filters */}
         <div className="p-4 border-b border-white/10 bg-slate-900/80 space-y-2.5">
           {toast && (
-            <div className="px-3.5 py-2 rounded-xl border border-blue-400/45 bg-blue-500/20 text-blue-100 text-xs font-bold flex items-center justify-between shadow-lg">
+            <div className="px-3.5 py-2 rounded-xl border border-[#d98ca3]/45 bg-[#5b1e35]/35 text-[#faf5f7] text-xs font-bold flex items-center justify-between shadow-lg">
               <span>{toast}</span>
               <button
                 type="button"
@@ -191,13 +191,13 @@ export default function TeamWatchlistModal({
             <button
               type="button"
               onClick={() => setOnlyBookmarked((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
                 onlyBookmarked
-                  ? 'border-blue-400 bg-blue-500/20 text-blue-300'
-                  : 'border-white/10 bg-slate-950 text-slate-300 hover:border-white/25'
+                  ? 'border-[#d98ca3] bg-[#5b1e35]/40 text-[#faf5f7]'
+                  : 'border-white/10 bg-[#0b070a] text-slate-300 hover:border-white/25'
               }`}
             >
-              <Star className="w-3.5 h-3.5 text-blue-400" />
+              <Star className="w-3.5 h-3.5 text-[#e8b4c4]" />
               Bookmarked ({watchlist.length})
             </button>
           </div>
@@ -208,10 +208,10 @@ export default function TeamWatchlistModal({
                 key={rf}
                 type="button"
                 onClick={() => setRoleFilter(rf)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
                   roleFilter === rf
-                    ? 'bg-blue-500 text-white'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-[#5b1e35] text-white border border-[#d98ca3]/40'
+                    : 'bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
                 {rf}
@@ -295,10 +295,10 @@ export default function TeamWatchlistModal({
                         type="button"
                         disabled={isBusy}
                         onClick={() => saveBookmark(player.id, draft.autoStartBid, draft.maxAutoBid, false)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-white text-xs font-bold cursor-pointer transition ${
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer transition ${
                           savedId === player.id
-                            ? 'bg-blue-400 text-slate-950'
-                            : 'bg-blue-600 hover:bg-blue-500'
+                            ? 'bg-[#e8b4c4] text-[#0b070a]'
+                            : 'genz-btn-lime'
                         } disabled:opacity-50`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
@@ -310,7 +310,7 @@ export default function TeamWatchlistModal({
                         disabled={isBusy}
                         onClick={() => removeBookmark(player.id)}
                         title="Remove bookmark"
-                        className="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white cursor-pointer"
+                        className="p-1.5 rounded-full bg-white/5 hover:bg-rose-900/60 text-slate-300 hover:text-white cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -320,7 +320,7 @@ export default function TeamWatchlistModal({
                       type="button"
                       disabled={isBusy}
                       onClick={() => saveBookmark(player.id, false, '', true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/35 border border-blue-400/40 text-blue-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full genz-btn-violet text-xs cursor-pointer disabled:opacity-50"
                     >
                       <Star className="w-3.5 h-3.5" /> {isBusy ? 'Adding...' : 'Bookmark'}
                     </button>

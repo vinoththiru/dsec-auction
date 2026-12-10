@@ -45,7 +45,7 @@ export default function LiveChatDrawer({ messages, onSend, senderLabel, senderRo
         <button
           type="button"
           onClick={handleOpen}
-          className="fixed bottom-20 md:bottom-5 right-4 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-blue-700/90 hover:bg-blue-600 active:scale-95 text-white font-bold text-xs shadow-2xl border border-blue-400/30 transition cursor-pointer"
+          className="fixed bottom-20 md:bottom-5 right-4 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full genz-btn-lime text-xs shadow-2xl cursor-pointer"
         >
           <MessageSquare className="w-4 h-4" />
           <span>Live Chat</span>
