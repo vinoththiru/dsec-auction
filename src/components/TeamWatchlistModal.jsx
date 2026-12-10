@@ -18,7 +18,16 @@ export default function TeamWatchlistModal({
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [toast, setToast] = useState('');
   const [error, setError] = useState('');
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((cur) => (cur === msg ? '' : cur));
+    }, 2600);
+  };
 
   const retainedSetId = sets.find((s) => s.name === 'Retained')?.id;
   const setMap = useMemo(() => new Map(sets.map((s) => [s.id, s.name])), [sets]);
@@ -55,7 +64,7 @@ export default function TeamWatchlistModal({
     };
   };
 
-  const saveBookmark = async (playerId, nextAutoStart, nextMax) => {
+  const saveBookmark = async (playerId, nextAutoStart, nextMax, isNewBookmark = false) => {
     setBusyId(playerId);
     setError('');
     try {
@@ -75,6 +84,14 @@ export default function TeamWatchlistModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save bookmark');
       onWatchlistUpdate(data.items || []);
+      const pl = players.find((p) => p.id === playerId);
+      setSavedId(playerId);
+      setTimeout(() => setSavedId((cur) => (cur === playerId ? null : cur)), 2000);
+      showToast(
+        isNewBookmark
+          ? `⭐ ${pl?.name || 'Player'} added to shortlist!`
+          : `✅ Saved auto-bid settings for ${pl?.name || 'player'}!`
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -98,6 +115,8 @@ export default function TeamWatchlistModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to remove bookmark');
       onWatchlistUpdate(data.items || []);
+      const pl = players.find((p) => p.id === playerId);
+      showToast(`Removed ${pl?.name || 'player'} from shortlist.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -140,6 +159,18 @@ export default function TeamWatchlistModal({
 
         {/* Filters */}
         <div className="p-4 border-b border-white/10 bg-slate-900/80 space-y-2.5">
+          {toast && (
+            <div className="px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 text-xs font-black flex items-center justify-between shadow-lg">
+              <span>{toast}</span>
+              <button
+                type="button"
+                onClick={() => setToast('')}
+                className="text-[11px] opacity-75 hover:opacity-100 cursor-pointer ml-3"
+              >
+                OK
+              </button>
+            </div>
+          )}
           {error && (
             <div className="px-3 py-2 rounded-xl border border-rose-400/40 bg-rose-500/15 text-rose-300 text-xs font-bold">
               {error}
@@ -263,10 +294,15 @@ export default function TeamWatchlistModal({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => saveBookmark(player.id, draft.autoStartBid, draft.maxAutoBid)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                        onClick={() => saveBookmark(player.id, draft.autoStartBid, draft.maxAutoBid, false)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-white text-xs font-bold cursor-pointer transition ${
+                          savedId === player.id
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
+                        } disabled:opacity-50`}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Save
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {isBusy ? 'Saving...' : savedId === player.id ? 'Saved!' : 'Save'}
                       </button>
 
                       <button
@@ -283,10 +319,10 @@ export default function TeamWatchlistModal({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => saveBookmark(player.id, false, '')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 text-xs font-bold cursor-pointer"
+                      onClick={() => saveBookmark(player.id, false, '', true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      <Star className="w-3.5 h-3.5" /> Bookmark
+                      <Star className="w-3.5 h-3.5" /> {isBusy ? 'Adding...' : 'Bookmark'}
                     </button>
                   )}
                 </div>
