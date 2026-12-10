@@ -2220,7 +2220,7 @@ async function upsertWatchlistItem({ teamId, playerId, autoStartBid = false, max
       );
     }
 
-    return db.all('SELECT * FROM team_watchlists WHERE season_id = ? AND team_id = ? ORDER BY updated_at DESC', [
+    return tx.all('SELECT * FROM team_watchlists WHERE season_id = ? AND team_id = ? ORDER BY updated_at DESC', [
       seasonId,
       teamId,
     ]);
