@@ -130,16 +130,16 @@ export default function TeamWatchlistModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-[#d98ca3]/25 bg-[#120b0f]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden animate-card-enter"
+        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-[#d4af5a]/25 bg-[#10141e]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden animate-card-enter"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/10 bg-[#0b070a]/80 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-white/10 bg-[#080a0f]/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <TeamBadge team={team} size="md" />
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Star className="w-4 h-4 text-[#e8b4c4] fill-[#e8b4c4]" />
+                <Star className="w-4 h-4 text-[#e5c77b] fill-[#e5c77b]" />
                 <span>{team.short_code} Watchlist &amp; Auto-Bid Planner</span>
               </h2>
               <p className="text-xs text-slate-400">
@@ -160,7 +160,7 @@ export default function TeamWatchlistModal({
         {/* Filters */}
         <div className="p-4 border-b border-white/10 bg-slate-900/80 space-y-2.5">
           {toast && (
-            <div className="px-3.5 py-2 rounded-xl border border-[#d98ca3]/45 bg-[#5b1e35]/35 text-[#faf5f7] text-xs font-bold flex items-center justify-between shadow-lg">
+            <div className="px-3.5 py-2 rounded-xl border border-[#d4af5a]/45 bg-[#967226]/35 text-[#fcfaf5] text-xs font-bold flex items-center justify-between shadow-lg">
               <span>{toast}</span>
               <button
                 type="button"
@@ -193,11 +193,11 @@ export default function TeamWatchlistModal({
               onClick={() => setOnlyBookmarked((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
                 onlyBookmarked
-                  ? 'border-[#d98ca3] bg-[#5b1e35]/40 text-[#faf5f7]'
-                  : 'border-white/10 bg-[#0b070a] text-slate-300 hover:border-white/25'
+                  ? 'border-[#d4af5a] bg-[#967226]/40 text-[#fcfaf5]'
+                  : 'border-white/10 bg-[#080a0f] text-slate-300 hover:border-white/25'
               }`}
             >
-              <Star className="w-3.5 h-3.5 text-[#e8b4c4]" />
+              <Star className="w-3.5 h-3.5 text-[#e5c77b]" />
               Bookmarked ({watchlist.length})
             </button>
           </div>
@@ -210,7 +210,7 @@ export default function TeamWatchlistModal({
                 onClick={() => setRoleFilter(rf)}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
                   roleFilter === rf
-                    ? 'bg-[#5b1e35] text-white border border-[#d98ca3]/40'
+                    ? 'bg-[#967226] text-white border border-[#d4af5a]/40'
                     : 'bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
@@ -297,7 +297,7 @@ export default function TeamWatchlistModal({
                         onClick={() => saveBookmark(player.id, draft.autoStartBid, draft.maxAutoBid, false)}
                         className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer transition ${
                           savedId === player.id
-                            ? 'bg-[#e8b4c4] text-[#0b070a]'
+                            ? 'bg-[#e5c77b] text-[#080a0f]'
                             : 'genz-btn-lime'
                         } disabled:opacity-50`}
                       >

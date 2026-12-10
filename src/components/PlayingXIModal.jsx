@@ -513,7 +513,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             {captainId && playerById.get(captainId) && (
-              <span className="px-2 py-0.5 rounded-full bg-[#5b1e35]/40 border border-[#d98ca3]/40 text-[#f0c4d2]">
+              <span className="px-2 py-0.5 rounded-full bg-[#967226]/40 border border-[#d4af5a]/40 text-[#ebd394]">
                 C: {playerById.get(captainId).name}
               </span>
             )}
@@ -568,7 +568,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                     onClick={() => setRoleFilter(rf)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
                       roleFilter === rf
-                        ? 'bg-[#5b1e35] text-white border border-[#d98ca3]/40'
+                        ? 'bg-[#967226] text-white border border-[#d4af5a]/40'
                         : 'bg-white/5 text-slate-300 hover:bg-white/10'
                     }`}
                   >
@@ -787,8 +787,8 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
 
             {/* 12th Box: Impact Player */}
             <div className="pt-2 border-t border-white/10">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#e8b4c4] mb-2 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-[#e8b4c4]" />
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#e5c77b] mb-2 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-[#e5c77b]" />
                 Impact Player Substitute (Slot 12)
               </h3>
               <div
@@ -805,16 +805,16 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
                 }}
                 className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-2 transition ${
                   dragOverTarget === 'impact'
-                    ? 'border-[#d98ca3] bg-[#5b1e35]/35'
+                    ? 'border-[#d4af5a] bg-[#967226]/35'
                     : impactPlayer
-                    ? 'border-[#d98ca3]/50 bg-[#5b1e35]/25 cursor-grab active:cursor-grabbing'
+                    ? 'border-[#d4af5a]/50 bg-[#967226]/25 cursor-grab active:cursor-grabbing'
                     : selectedPlayerId
-                    ? 'border-dashed border-[#d98ca3]/60 bg-[#5b1e35]/15 cursor-pointer'
-                    : 'border-dashed border-[#d98ca3]/25 bg-[#120b0f]/60'
+                    ? 'border-dashed border-[#d4af5a]/60 bg-[#967226]/15 cursor-pointer'
+                    : 'border-dashed border-[#d4af5a]/25 bg-[#10141e]/60'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="px-2.5 py-1.5 rounded-xl bg-[#5b1e35] border border-[#d98ca3]/35 text-white text-[11px] font-black shrink-0">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-[#967226] border border-[#d4af5a]/35 text-white text-[11px] font-black shrink-0">
                     IMPACT
                   </div>
                   {impactPlayer ? (

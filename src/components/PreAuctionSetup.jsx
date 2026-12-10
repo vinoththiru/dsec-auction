@@ -420,9 +420,9 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       <div className="genz-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Calendar className="w-4 h-4 text-[#e8b4c4]" />
+            <Calendar className="w-4 h-4 text-[#e5c77b]" />
             <span>Active Season:</span>
-            <span className="px-3 py-1 rounded-full border border-[#d98ca3]/35 bg-[#5b1e35]/35 text-[#f0c4d2] text-xs font-bold">
+            <span className="px-3 py-1 rounded-full border border-[#d4af5a]/35 bg-[#967226]/35 text-[#ebd394] text-xs font-bold">
               {activeSeason?.name || 'IPL'}
             </span>
           </div>
@@ -1089,17 +1089,17 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Users className="w-4 h-4 text-[#e8b4c4]" />
+                <Users className="w-4 h-4 text-[#e5c77b]" />
                 {auctionPlayers.length} Auction Players
               </span>
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Layers className="w-4 h-4 text-[#e8b4c4]" />
+                <Layers className="w-4 h-4 text-[#e5c77b]" />
                 {auctionSets.length} Sets
               </span>
               <span className="font-semibold text-white">{snapshot.teams.length} Teams</span>
               <span className="text-xs text-slate-400">(Click any team to view current squad)</span>
             </div>
-            <span className="text-xs px-3 py-1 rounded-full bg-[#5b1e35]/35 border border-[#d98ca3]/30 text-[#f0c4d2] font-semibold">
+            <span className="text-xs px-3 py-1 rounded-full bg-[#967226]/35 border border-[#d4af5a]/30 text-[#ebd394] font-semibold">
               Pitch Ready
             </span>
           </div>
@@ -1114,14 +1114,14 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                   key={t.id}
                   type="button"
                   onClick={() => setSelectedSquadTeamId(t.id)}
-                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-[#110a0e]/80 hover:bg-[#1c1016] border border-white/10 hover:border-[#d98ca3]/45 transition cursor-pointer group"
+                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-[#0f131c]/80 hover:bg-[#161b28] border border-white/10 hover:border-[#d4af5a]/45 transition cursor-pointer group"
                 >
                   <TeamBadge team={t} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-white truncate group-hover:text-[#f0c4d2] transition">
+                    <div className="text-sm font-bold text-white truncate group-hover:text-[#ebd394] transition">
                       {t.name}
                     </div>
-                    <div className="text-xs text-[#e8b4c4] font-semibold">
+                    <div className="text-xs text-[#e5c77b] font-semibold">
                       {formatCr(t.remaining_purse)} left
                     </div>
                     <div className="text-[11px] text-slate-400">
@@ -1158,7 +1158,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#5b1e35]/35 border border-[#d98ca3]/35 text-[#f0c4d2] text-xs font-black uppercase tracking-widest">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#967226]/35 border border-[#d4af5a]/35 text-[#ebd394] text-xs font-black uppercase tracking-widest">
                 Official Trade Confirmed • {tradeReceipt.seasonName}
               </div>
               <h3 className="text-xl font-black text-white">Franchise Trade Summary</h3>
