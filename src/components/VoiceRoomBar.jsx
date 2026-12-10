@@ -332,7 +332,7 @@ export default function VoiceRoomBar({
             <button
               type="button"
               onClick={joinVoice}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#23a55a] hover:bg-[#1f8f4d] active:scale-95 text-white text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700/80 hover:bg-blue-600 border border-blue-400/30 active:scale-95 text-white text-xs font-bold transition cursor-pointer"
             >
               <PhoneCall className="w-3.5 h-3.5" />
               {canSpeak ? 'Join Voice' : 'Listen Live'}

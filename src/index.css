@@ -32,43 +32,44 @@ body {
 .bg-genz-canvas {
   background-color: #060911;
   background-image:
-    radial-gradient(ellipse 75% 45% at 50% -5%, rgba(10, 132, 255, 0.18), transparent 65%);
+    radial-gradient(ellipse 75% 45% at 50% -5%, rgba(30, 58, 138, 0.22), transparent 65%);
 }
 
 .genz-card {
-  background: rgba(17, 24, 39, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(15, 21, 34, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(24px);
   transition: border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 
 .genz-card:hover {
-  border-color: rgba(10, 132, 255, 0.38);
+  border-color: rgba(59, 130, 246, 0.32);
 }
 
 .genz-btn-lime {
-  background: linear-gradient(180deg, #1a8cff 0%, #0a84ff 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  color: #f8fafc;
   font-weight: 700;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.16s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background-color 0.16s ease;
 }
 .genz-btn-lime:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px -6px rgba(10, 132, 255, 0.55);
+  box-shadow: 0 8px 22px -6px rgba(29, 78, 216, 0.5);
 }
 .genz-btn-lime:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 .genz-btn-violet {
-  background: rgba(10, 132, 255, 0.14);
-  border: 1px solid rgba(10, 132, 255, 0.38);
-  color: #60a5fa;
+  background: rgba(30, 58, 138, 0.32);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
   font-weight: 700;
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
 }
 .genz-btn-violet:hover:not(:disabled) {
-  background: rgba(10, 132, 255, 0.24);
+  background: rgba(30, 58, 138, 0.5);
   transform: translateY(-1px);
 }
 .genz-btn-violet:active:not(:disabled) {

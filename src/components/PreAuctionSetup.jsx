@@ -417,12 +417,12 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Active Season Bar (locked to login selection) */}
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 sm:p-5">
+      <div className="genz-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Calendar className="w-4 h-4 text-amber-400" />
+            <Calendar className="w-4 h-4 text-blue-400" />
             <span>Active Season:</span>
-            <span className="px-3 py-1 rounded-lg border border-amber-400/50 bg-amber-500/15 text-amber-300 text-xs font-extrabold">
+            <span className="px-3 py-1 rounded-lg border border-blue-400/35 bg-blue-500/15 text-blue-200 text-xs font-bold">
               {activeSeason?.name || 'IPL'}
             </span>
           </div>
@@ -430,7 +430,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <button
               type="button"
               onClick={handleOpenSeasonTools}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl genz-btn-violet text-xs cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
               {showSeasonTools ? 'Close Retention / Trade / Rollover' : 'Retain / Trade / Rollover'}
@@ -438,7 +438,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             <button
               type="button"
               onClick={() => setShowNewSeason((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-xs font-bold text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl genz-btn-lime text-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               {showNewSeason ? 'Cancel New Season' : 'Add New Year / Season'}
@@ -1051,7 +1051,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
         </form>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/80 border border-white/10 rounded-2xl p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 genz-card rounded-2xl p-6">
         <div>
           <h2 className="text-2xl font-black text-white">
             🏟️ Pre-Auction War Room {activeSeason?.name ? `• ${activeSeason.name}` : ''}
@@ -1065,7 +1065,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
             type="button"
             disabled={busy}
             onClick={handleStartAuction}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 disabled:opacity-50 transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl genz-btn-lime text-sm shadow-lg disabled:opacity-50 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
             {busy ? 'Starting...' : '🏏 Start Auction'}
@@ -1085,22 +1085,22 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
       )}
 
       {hasSavedSetup ? (
-        <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-6 space-y-5">
+        <div className="genz-card rounded-2xl p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Users className="w-4 h-4 text-amber-400" />
+                <Users className="w-4 h-4 text-blue-400" />
                 {auctionPlayers.length} Auction Players
               </span>
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Layers className="w-4 h-4 text-sky-400" />
+                <Layers className="w-4 h-4 text-blue-400" />
                 {auctionSets.length} Sets
               </span>
               <span className="font-semibold text-white">{snapshot.teams.length} Teams</span>
               <span className="text-xs text-slate-400">(Click any team to view current squad)</span>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              🟢 Pitch Ready
+            <span className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-400/25 text-blue-300 font-semibold">
+              Pitch Ready
             </span>
           </div>
 
@@ -1114,14 +1114,14 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
                   key={t.id}
                   type="button"
                   onClick={() => setSelectedSquadTeamId(t.id)}
-                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/10 hover:border-amber-400/50 transition cursor-pointer group"
+                  className="text-left flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/10 hover:border-blue-400/40 transition cursor-pointer group"
                 >
                   <TeamBadge team={t} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-white truncate group-hover:text-amber-300 transition">
+                    <div className="text-sm font-bold text-white truncate group-hover:text-blue-300 transition">
                       {t.name}
                     </div>
-                    <div className="text-xs text-emerald-400 font-semibold">
+                    <div className="text-xs text-blue-300 font-semibold">
                       {formatCr(t.remaining_purse)} left
                     </div>
                     <div className="text-[11px] text-slate-400">

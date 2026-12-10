@@ -396,7 +396,7 @@ export default function App() {
             </span>
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                connected ? 'text-emerald-400' : 'text-rose-400'
+                connected ? 'text-blue-300' : 'text-rose-400'
               }`}
             >
               {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
@@ -409,9 +409,9 @@ export default function App() {
               type="button"
               onClick={() => setShowAudioSettings(true)}
               title="Audio & Mute Settings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150 cursor-pointer"
             >
-              <Settings className="w-3.5 h-3.5 text-amber-400" />
+              <Settings className="w-3.5 h-3.5 text-blue-400" />
               <span className="hidden sm:inline">Audio</span>
             </button>
 
@@ -423,9 +423,9 @@ export default function App() {
                 soundFx.muted = next;
               }}
               title={muted ? 'Unmute Sound FX' : 'Mute Sound FX'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150"
             >
-              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-blue-400" />}
             </button>
 
             {session.role === 'team' && myTeam && (
