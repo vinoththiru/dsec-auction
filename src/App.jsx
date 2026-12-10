@@ -359,7 +359,7 @@ export default function App() {
     <div className="min-h-screen bg-genz-canvas text-slate-100 flex flex-col">
       {isSyncing && (
         <div className="fixed top-0 left-0 right-0 h-0.5 bg-[#1e1e1e] overflow-hidden z-50 pointer-events-none">
-          <div className="h-full w-1/2 bg-gradient-to-r from-[#a78bfa] via-[#c4b5fd] to-[#a78bfa] animate-top-progress" />
+          <div className="h-full w-1/2 bg-gradient-to-r from-[#f59e0b] via-[#fbbf24] to-[#f59e0b] animate-top-progress" />
         </div>
       )}
       <SoldHammerOverlay
@@ -377,11 +377,11 @@ export default function App() {
                 <Gavel className="w-4 h-4" />
               </span>
               <span>
-                DSEC <span className="text-[#a78bfa]">AUCTION</span>
+                DSEC <span className="text-[#fbbf24]">AUCTION</span>
               </span>
             </span>
             {snapshot.activeWorkspace?.name && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#a78bfa]/15 border border-[#a78bfa]/30 text-[#a78bfa]">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#f59e0b]/15 border border-[#f59e0b]/30 text-[#fbbf24]">
                 {snapshot.activeWorkspace.name}
               </span>
             )}
@@ -395,7 +395,7 @@ export default function App() {
             </span>
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                connected ? 'text-[#a78bfa]' : 'text-rose-400'
+                connected ? 'text-[#fbbf24]' : 'text-rose-400'
               }`}
             >
               {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
@@ -410,7 +410,7 @@ export default function App() {
               title="Audio & Mute Settings"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150 cursor-pointer"
             >
-              <Settings className="w-3.5 h-3.5 text-[#a78bfa]" />
+              <Settings className="w-3.5 h-3.5 text-[#fbbf24]" />
               <span className="hidden sm:inline">Audio</span>
             </button>
 
@@ -424,7 +424,7 @@ export default function App() {
               title={muted ? 'Unmute Sound FX' : 'Mute Sound FX'}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 active:scale-95 text-xs font-bold text-slate-200 transition-all duration-150"
             >
-              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-[#a78bfa]" />}
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-[#fbbf24]" />}
             </button>
 
             {session.role === 'team' && myTeam && (
@@ -434,7 +434,7 @@ export default function App() {
                   onClick={() => setShowWatchlistModal(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full genz-btn-violet text-xs cursor-pointer"
                 >
-                  <Star className="w-3.5 h-3.5 text-[#a78bfa] fill-[#a78bfa]" />
+                  <Star className="w-3.5 h-3.5 text-[#fbbf24] fill-[#fbbf24]" />
                   <span className="hidden sm:inline">Shortlist ({watchlist.length})</span>
                 </button>
                 <button
@@ -523,12 +523,12 @@ export default function App() {
                 <div className="flex items-center gap-4">
                   <TeamBadge team={myTeam} size="lg" />
                   <div>
-                    <div className="text-xs font-bold uppercase tracking-widest text-[#a78bfa]">
+                    <div className="text-xs font-bold uppercase tracking-widest text-[#fbbf24]">
                       Franchise War Room • Waiting for Auctioneer to Start
                     </div>
                     <h2 className="text-2xl font-black text-white mt-0.5">{myTeam.name}</h2>
                     <div className="text-xs text-slate-300 mt-1 tabular-nums">
-                      Purse Left: <span className="text-[#a78bfa] font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
+                      Purse Left: <span className="text-[#fbbf24] font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
                       {myTeam.remaining_slots} open slots • {myTeam.remaining_foreign_slots} overseas slots
                     </div>
                   </div>
@@ -539,7 +539,7 @@ export default function App() {
                     onClick={() => setShowWatchlistModal(true)}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full genz-btn-violet text-xs cursor-pointer"
                   >
-                    <Star className="w-4 h-4 text-[#a78bfa] fill-[#a78bfa]" />
+                    <Star className="w-4 h-4 text-[#fbbf24] fill-[#fbbf24]" />
                     Shortlist &amp; Auto-Bid ({watchlist.length})
                   </button>
                   <button
@@ -562,7 +562,7 @@ export default function App() {
                 <div className="flex items-center gap-3.5">
                   <TeamBadge team={myTeam} size="md" />
                   <div>
-                    <div className="text-sm font-bold text-white group-hover:text-[#a78bfa] transition">
+                    <div className="text-sm font-bold text-white group-hover:text-[#fbbf24] transition">
                       View Your Current Squad &amp; Retentions
                     </div>
                     <div className="text-xs text-slate-400">
@@ -575,7 +575,7 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                <span className="px-4 py-1.5 rounded-full bg-[#a78bfa]/15 border border-[#a78bfa]/30 text-[#a78bfa] text-xs font-bold">
+                <span className="px-4 py-1.5 rounded-full bg-[#f59e0b]/15 border border-[#f59e0b]/30 text-[#fbbf24] text-xs font-bold">
                   Open Squad
                 </span>
               </button>
