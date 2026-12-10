@@ -10,7 +10,7 @@ import LiveChatDrawer from './components/LiveChatDrawer';
 import AudioSettingsModal from './components/AudioSettingsModal';
 import PlayingXIModal from './components/PlayingXIModal';
 import TeamWatchlistModal from './components/TeamWatchlistModal';
-import TeamLedgerGrid from './components/TeamLedgerGrid';
+import TeamSquadModal from './components/TeamSquadModal';
 import TeamBadge from './components/TeamBadge';
 import { formatCr } from './utils/formatPrice';
 import { soundFx } from './utils/soundFx';
@@ -22,6 +22,7 @@ export default function App() {
   const [showSummary, setShowSummary] = useState(false);
   const [showPlayingXIHeader, setShowPlayingXIHeader] = useState(false);
   const [showWatchlistModal, setShowWatchlistModal] = useState(false);
+  const [showMySquadPreAuction, setShowMySquadPreAuction] = useState(false);
   const [watchlist, setWatchlist] = useState([]);
   const [auctioneerViewingSetup, setAuctioneerViewingSetup] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(null);
@@ -339,27 +340,7 @@ export default function App() {
           onWorkspaceChange={handleWorkspaceChange}
           onLogin={handleLogin}
         />
-        {showPlayingXIHeader && myTeam && (
-        <PlayingXIModal
-          team={myTeam}
-          players={snapshot.players}
-          seasonId={snapshot.activeSeason?.id}
-          onClose={() => setShowPlayingXIHeader(false)}
-        />
-      )}
-      {showWatchlistModal && myTeam && (
-        <TeamWatchlistModal
-          team={myTeam}
-          players={snapshot.players}
-          sets={snapshot.sets}
-          watchlist={watchlist}
-          token={session.token}
-          workspaceId={workspaceId}
-          onWatchlistUpdate={setWatchlist}
-          onClose={() => setShowWatchlistModal(false)}
-        />
-      )}
-      {exitConfirmModal}
+        {exitConfirmModal}
       </>
     );
   }
@@ -375,10 +356,10 @@ export default function App() {
   const roleColor = myTeam?.primary_color || (isAuctioneer ? '#d97706' : '#475569');
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-genz-canvas text-slate-100 flex flex-col">
       {isSyncing && (
-        <div className="fixed top-0 left-0 right-0 h-0.5 bg-slate-900 overflow-hidden z-50 pointer-events-none">
-          <div className="h-full w-1/2 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400 animate-top-progress" />
+        <div className="fixed top-0 left-0 right-0 h-0.5 bg-[#07080d] overflow-hidden z-50 pointer-events-none">
+          <div className="h-full w-1/2 bg-gradient-to-r from-lime-400 via-violet-500 to-lime-400 animate-top-progress" />
         </div>
       )}
       <SoldHammerOverlay
@@ -388,25 +369,25 @@ export default function App() {
       />
 
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#07080d]/85 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-2 text-xl font-black tracking-tight text-white">
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl genz-btn-lime shadow-md shadow-lime-400/20">
                 <Gavel className="w-4 h-4" />
               </span>
               <span>
-                DSEC <span className="text-amber-400">AUCTION</span>
+                DSEC <span className="text-lime-400">AUCTION</span>
               </span>
               <span className="text-lg" aria-hidden="true">🏏</span>
             </span>
             {snapshot.activeWorkspace?.name && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/20 border border-violet-400/35 text-violet-300">
                 {snapshot.activeWorkspace.name}
               </span>
             )}
             {snapshot.activeSeason?.name && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-lime-400/15 border border-lime-400/35 text-lime-300">
                 {snapshot.activeSeason.name}
               </span>
             )}
@@ -452,15 +433,15 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowWatchlistModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-bold text-amber-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/40 text-xs font-bold text-violet-200 cursor-pointer transition"
                 >
-                  <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                  <Star className="w-3.5 h-3.5 text-lime-400 fill-lime-400" />
                   <span className="hidden sm:inline">Shortlist ({watchlist.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPlayingXIHeader(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl genz-btn-lime text-xs cursor-pointer"
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Playing XI</span>
@@ -538,17 +519,17 @@ export default function App() {
           isAuctioneer ? (
             <PreAuctionSetup snapshot={snapshot} onAction={performAction} />
           ) : session.role === 'team' && myTeam ? (
-            <div className="max-w-7xl mx-auto space-y-6">
-              <div className="rounded-2xl border border-sky-400/30 bg-slate-900/85 p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
+            <div className="max-w-4xl mx-auto space-y-6 animate-card-enter">
+              <div className="genz-card rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
                   <TeamBadge team={myTeam} size="lg" />
                   <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                      🏏 Pre-Auction Team War Room • Waiting for Auctioneer to Start
+                    <div className="text-xs font-black uppercase tracking-widest text-lime-400">
+                      🏏 Franchise War Room • Waiting for Auctioneer to Start
                     </div>
-                    <h2 className="text-xl font-black text-white">{myTeam.name}</h2>
-                    <div className="text-xs text-slate-300 mt-0.5">
-                      Purse Left: <span className="text-emerald-400 font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
+                    <h2 className="text-2xl font-black text-white mt-0.5">{myTeam.name}</h2>
+                    <div className="text-xs text-slate-300 mt-1 tabular-nums">
+                      Purse Left: <span className="text-lime-400 font-black">{formatCr(myTeam.remaining_purse)}</span> •{' '}
                       {myTeam.remaining_slots} open slots • {myTeam.remaining_foreign_slots} overseas slots
                     </div>
                   </div>
@@ -557,15 +538,15 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowWatchlistModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl genz-btn-violet text-xs cursor-pointer"
                   >
-                    <Star className="w-4 h-4" />
+                    <Star className="w-4 h-4 text-lime-300 fill-lime-300" />
                     Shortlist &amp; Auto-Bid ({watchlist.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowPlayingXIHeader(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl genz-btn-lime text-xs cursor-pointer"
                   >
                     <ClipboardList className="w-4 h-4" />
                     🏏 Playing XI + Impact
@@ -573,12 +554,32 @@ export default function App() {
                 </div>
               </div>
 
-              <TeamLedgerGrid
-                teams={snapshot.teams}
-                players={snapshot.players}
-                sets={snapshot.sets}
-                highlightTeamId={myTeam.id}
-              />
+              {/* Own Franchise Squad Only (privacy: other teams hidden from Team Reps) */}
+              <button
+                type="button"
+                onClick={() => setShowMySquadPreAuction(true)}
+                className="w-full text-left genz-card rounded-3xl p-5 flex items-center justify-between gap-4 cursor-pointer group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <TeamBadge team={myTeam} size="md" />
+                  <div>
+                    <div className="text-sm font-black text-white group-hover:text-lime-300 transition">
+                      View Your Current Squad &amp; Retentions
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {
+                        snapshot.players.filter(
+                          (p) => p.sold_to_team_id === myTeam.id && (p.status === 'sold' || p.status === 'retained')
+                        ).length
+                      }{' '}
+                      players locked • Click to open full {myTeam.short_code} roster
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3.5 py-1.5 rounded-xl bg-lime-400/15 border border-lime-400/35 text-lime-300 text-xs font-black">
+                  Open Squad →
+                </span>
+              </button>
             </div>
           ) : (
             <div className="max-w-lg mx-auto mt-16 text-center p-8 rounded-3xl border border-white/10 bg-slate-900/80">
@@ -631,6 +632,14 @@ export default function App() {
           workspaceId={workspaceId}
           onWatchlistUpdate={setWatchlist}
           onClose={() => setShowWatchlistModal(false)}
+        />
+      )}
+      {showMySquadPreAuction && myTeam && (
+        <TeamSquadModal
+          team={myTeam}
+          players={snapshot.players}
+          retainedSetId={snapshot.sets.find((s) => s.name === 'Retained')?.id}
+          onClose={() => setShowMySquadPreAuction(false)}
         />
       )}
       {exitConfirmModal}

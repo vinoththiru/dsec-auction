@@ -3,6 +3,76 @@
 html {
   overflow-y: scroll;
   scrollbar-gutter: stable;
+  background-color: #07080d;
+  color: #f8fafc;
+}
+
+body {
+  background-color: #07080d;
+  color: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Clean dark Gen-Z scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #07080d;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(124, 58, 237, 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(190, 242, 100, 0.7);
+}
+
+.bg-genz-canvas {
+  background-color: #07080d;
+  background-image:
+    radial-gradient(ellipse 65% 45% at 15% 0%, rgba(124, 58, 237, 0.16), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 8%, rgba(190, 242, 100, 0.10), transparent 60%);
+}
+
+.genz-card {
+  background: rgba(13, 16, 25, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  transition: border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.genz-card:hover {
+  border-color: rgba(190, 242, 100, 0.24);
+}
+
+.genz-btn-lime {
+  background: linear-gradient(135deg, #d9ff3b 0%, #bef264 100%);
+  color: #07080d;
+  font-weight: 900;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.16s ease;
+}
+.genz-btn-lime:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px -6px rgba(190, 242, 100, 0.45);
+}
+.genz-btn-lime:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.genz-btn-violet {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  color: #ffffff;
+  font-weight: 800;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.genz-btn-violet:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px -6px rgba(124, 58, 237, 0.5);
+}
+.genz-btn-violet:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 @keyframes gavel-slam {

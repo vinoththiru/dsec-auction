@@ -97,24 +97,24 @@ export default function RoleLoginModal({
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4">
-      <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-900/90 backdrop-blur-xl p-8 shadow-2xl">
+    <div className="min-h-screen flex items-center justify-center bg-genz-canvas p-4">
+      <div className="w-full max-w-lg genz-card rounded-3xl p-8 shadow-2xl animate-card-enter">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-widest uppercase mb-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-violet-500/20 border border-violet-400/35 text-violet-300 text-xs font-bold tracking-widest uppercase mb-3">
             <span>🏏</span>
             <span>IPL-Style Live Player Auction</span>
             <span>🏆</span>
           </div>
           <h1 className="text-4xl font-black tracking-tight text-white inline-flex items-center justify-center gap-3">
-            <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl genz-btn-lime shadow-lg shadow-lime-400/25">
               <Gavel className="w-6 h-6" />
             </span>
             <span>
-              DSEC <span className="text-amber-400">AUCTION</span>
+              DSEC <span className="text-lime-400">AUCTION</span>
             </span>
             <span className="text-3xl" aria-hidden="true">🏏</span>
           </h1>
-          <p className="text-slate-400 text-sm mt-2">Select your season &amp; role to enter the auction room ⚡</p>
+          <p className="text-slate-400 text-sm mt-2">Select your room, season &amp; role to enter ⚡</p>
         </div>
 
         {workspaces.length > 1 && (
@@ -283,7 +283,7 @@ export default function RoleLoginModal({
           <button
             type="submit"
             disabled={loading || (selectedRole === 'team' && teams.length === 0)}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black tracking-wide text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50 transition"
+            className="w-full py-3.5 rounded-2xl genz-btn-lime tracking-wide text-sm shadow-lg disabled:opacity-50 cursor-pointer"
           >
             {loading ? 'Verifying...' : '🏏 Enter Auction Room'}
           </button>
