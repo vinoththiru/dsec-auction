@@ -104,8 +104,8 @@ export default function PlayerSpotlightCard({
   if (!player) {
     return (
       <div className="rounded-3xl border border-white/10 genz-card p-10 text-center flex flex-col items-center justify-center min-h-[320px] shadow-2xl">
-        <div className="w-16 h-16 rounded-2xl bg-[#34d399]/15 border border-[#34d399]/30 flex items-center justify-center mb-4">
-          <Sparkles className="w-8 h-8 text-[#34d399]" />
+        <div className="w-16 h-16 rounded-2xl bg-[#a78bfa]/15 border border-[#a78bfa]/30 flex items-center justify-center mb-4">
+          <Sparkles className="w-8 h-8 text-[#a78bfa]" />
         </div>
         <div className="text-2xl font-black text-white">
           {currentSet ? currentSet.name : 'Auction Stage'}
@@ -181,7 +181,7 @@ export default function PlayerSpotlightCard({
         <div className="flex-1 flex flex-col justify-between w-full text-center md:text-left">
           <div>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2 mb-2">
-              <span className="px-3 py-0.5 rounded-full bg-[#34d399] text-[#091510] text-xs font-bold uppercase tracking-wider">
+              <span className="px-3 py-0.5 rounded-full bg-[#a78bfa] text-[#120b24] text-xs font-bold uppercase tracking-wider">
                 {currentSet?.name || 'Active Set'}
               </span>
               <span className="px-3 py-0.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">
@@ -194,7 +194,7 @@ export default function PlayerSpotlightCard({
                 </span>
               )}
               {player.stats?.Status && (
-                <span className="px-3 py-0.5 rounded-full bg-[#34d399]/15 border border-[#34d399]/30 text-[#34d399] text-xs font-semibold">
+                <span className="px-3 py-0.5 rounded-full bg-[#a78bfa]/15 border border-[#a78bfa]/30 text-[#a78bfa] text-xs font-semibold">
                   {player.stats.Status}
                 </span>
               )}

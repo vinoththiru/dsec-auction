@@ -129,9 +129,9 @@ export default function LiveAuctionArena({
                 title={`View players in ${s.name}`}
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-110 active:scale-95 transition-all duration-150 ${
                   s.id === state.current_set_id
-                    ? 'border-[#34d399] bg-[#34d399] text-[#091510]'
+                    ? 'border-[#a78bfa] bg-[#a78bfa] text-[#120b24]'
                     : s.status === 'completed'
-                    ? 'border-[#34d399]/30 bg-[#34d399]/10 text-[#34d399]'
+                    ? 'border-[#a78bfa]/30 bg-[#a78bfa]/10 text-[#a78bfa]'
                     : s.status === 'skipped'
                     ? 'border-white/10 bg-white/5 text-slate-500 line-through'
                     : 'border-white/10 bg-[#161616] text-slate-400 hover:text-[#ededed]'
