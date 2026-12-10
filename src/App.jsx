@@ -36,8 +36,24 @@ export default function App() {
       return null;
     }
   });
+  const [workspaceId, setWorkspaceId] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('dsec_auction_session');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed?.workspaceId || sessionStorage.getItem('dsec_workspace_id') || 'default';
+    } catch {
+      return 'default';
+    }
+  });
+
+  const handleWorkspaceChange = useCallback((nextWs) => {
+    const id = nextWs || 'default';
+    setWorkspaceId(id);
+    sessionStorage.setItem('dsec_workspace_id', id);
+  }, []);
 
   const handleLogin = (sess) => {
+    if (sess.workspaceId) handleWorkspaceChange(sess.workspaceId);
     setSession(sess);
     setAuctioneerViewingSetup(false);
     sessionStorage.setItem('dsec_auction_session', JSON.stringify(sess));
@@ -62,13 +78,13 @@ export default function App() {
 
   useEffect(() => {
     soundFx.preloadAll();
-    fetch('/api/state')
+    fetch(`/api/state?workspace=${encodeURIComponent(workspaceId)}`)
       .then((r) => r.json())
       .then((data) => setSnapshot(data))
       .catch(() => {});
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws?workspace=${encodeURIComponent(workspaceId)}`);
     wsRef.current = ws;
 
     ws.onopen = () => setConnected(true);
@@ -122,12 +138,12 @@ export default function App() {
     };
 
     return () => ws.close();
-  }, []);
+  }, [workspaceId]);
 
   const performAction = useCallback(async (url, body = {}) => {
     setIsSyncing(true);
     try {
-      const headers = { 'Content-Type': 'application/json' };
+      const headers = { 'Content-Type': 'application/json', 'x-workspace-id': workspaceId };
       if (session?.token) {
         headers.Authorization = `Bearer ${session.token}`;
       }
@@ -158,7 +174,7 @@ export default function App() {
     } finally {
       setIsSyncing(false);
     }
-  }, [connected, session]);
+  }, [connected, session, workspaceId]);
 
   useEffect(() => {
     if (connected && wsRef.current?.readyState === 1 && session?.role === 'team' && session?.teamId && session?.clientId) {
@@ -294,6 +310,9 @@ export default function App() {
           teams={snapshot.teams}
           seasons={snapshot.seasons || []}
           activeSeason={snapshot.activeSeason}
+          workspaces={snapshot.workspaces || []}
+          workspaceId={workspaceId}
+          onWorkspaceChange={handleWorkspaceChange}
           onLogin={handleLogin}
         />
         {showPlayingXIHeader && myTeam && (
@@ -345,6 +364,11 @@ export default function App() {
               </span>
               <span className="text-lg" aria-hidden="true">🏏</span>
             </span>
+            {snapshot.activeWorkspace?.name && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+                {snapshot.activeWorkspace.name}
+              </span>
+            )}
             {snapshot.activeSeason?.name && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300">
                 {snapshot.activeSeason.name}

@@ -11,6 +11,18 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
+function resolveWorkspace(req) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const auth = verifyToken(token);
+  if (auth?.workspaceId) return auth.workspaceId;
+  return String(req.headers['x-workspace-id'] || req.query?.workspace || req.body?.workspaceId || 'default');
+}
+
+app.use((req, _res, next) => {
+  engine.runWithWorkspace(resolveWorkspace(req), next);
+});
+
 const crypto = require('node:crypto');
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -75,40 +87,54 @@ function pruneTeamSessions(teamId) {
   return map;
 }
 
-function broadcast(event, payload, snapshot) {
+function broadcast(event, payload, snapshot, explicitWs = null) {
+  const wsId = explicitWs || engine.getWorkspaceId();
   const message = JSON.stringify({ event, payload, snapshot });
   for (const client of wss.clients) {
-    if (client.readyState === 1) {
+    if (client.readyState === 1 && (client.workspaceId || 'default') === wsId) {
       client.send(message);
     }
   }
 }
 
-function broadcastVoicePeers() {
-  const peers = Array.from(voicePeers.values()).map((p) => p.info);
+function broadcastVoicePeers(explicitWs = null) {
+  const wsId = explicitWs || engine.getWorkspaceId();
+  const peers = Array.from(voicePeers.values())
+    .filter((p) => (p.ws.workspaceId || 'default') === wsId)
+    .map((p) => p.info);
   const message = JSON.stringify({ event: 'VOICE_PEERS', payload: { peers } });
   for (const client of wss.clients) {
-    if (client.readyState === 1) {
+    if (client.readyState === 1 && (client.workspaceId || 'default') === wsId) {
       client.send(message);
     }
   }
 }
 
-wss.on('connection', async (ws) => {
+wss.on('connection', async (ws, req) => {
   const peerId = crypto.randomUUID();
   ws.peerId = peerId;
+  try {
+    const u = new URL(req.url || '/ws', 'http://localhost');
+    ws.workspaceId = u.searchParams.get('workspace') || 'default';
+  } catch {
+    ws.workspaceId = 'default';
+  }
 
   try {
-    const snapshot = await engine.getFullSnapshot();
-    const chatMessages = await engine.getRecentChatMessages();
-    const peers = Array.from(voicePeers.values()).map((p) => p.info);
-    ws.send(
-      JSON.stringify({
-        event: 'SNAPSHOT',
-        payload: { peerId, peers, chatMessages },
-        snapshot,
-      })
-    );
+    await engine.runWithWorkspace(ws.workspaceId, async () => {
+      const snapshot = await engine.getFullSnapshot();
+      const chatMessages = await engine.getRecentChatMessages();
+      const peers = Array.from(voicePeers.values())
+        .filter((p) => (p.ws.workspaceId || 'default') === ws.workspaceId)
+        .map((p) => p.info);
+      ws.send(
+        JSON.stringify({
+          event: 'SNAPSHOT',
+          payload: { peerId, peers, chatMessages },
+          snapshot,
+        })
+      );
+    });
   } catch (err) {
     console.error('WS snapshot error:', err);
   }
@@ -116,7 +142,26 @@ wss.on('connection', async (ws) => {
   ws.on('message', async (raw) => {
     try {
       const msg = JSON.parse(String(raw));
-      if (msg.type === 'SESSION_REGISTER' && msg.clientId && msg.teamId) {
+      if (msg.type === 'SET_WORKSPACE' && msg.workspaceId) {
+        ws.workspaceId = String(msg.workspaceId);
+        await engine.runWithWorkspace(ws.workspaceId, async () => {
+          const snapshot = await engine.getFullSnapshot();
+          const chatMessages = await engine.getRecentChatMessages();
+          const peers = Array.from(voicePeers.values())
+            .filter((p) => (p.ws.workspaceId || 'default') === ws.workspaceId)
+            .map((p) => p.info);
+          ws.send(
+            JSON.stringify({
+              event: 'SNAPSHOT',
+              payload: { peerId, peers, chatMessages },
+              snapshot,
+            })
+          );
+        });
+        return;
+      }
+      await engine.runWithWorkspace(ws.workspaceId, async () => {
+        if (msg.type === 'SESSION_REGISTER' && msg.clientId && msg.teamId) {
         ws.clientId = msg.clientId;
         ws.teamId = msg.teamId;
         const map = pruneTeamSessions(msg.teamId);
@@ -179,6 +224,7 @@ wss.on('connection', async (ws) => {
           );
         }
       }
+      });
     } catch {
       // ignore malformed ws frames
     }
@@ -186,7 +232,7 @@ wss.on('connection', async (ws) => {
 
   ws.on('close', () => {
     if (voicePeers.delete(peerId)) {
-      broadcastVoicePeers();
+      broadcastVoicePeers(ws.workspaceId);
     }
     if (ws.teamId && ws.clientId) {
       const map = teamSessions.get(ws.teamId);
@@ -224,19 +270,20 @@ app.get('/api/state', async (req, res) => {
 
 app.post('/api/auth/verify', async (req, res) => {
   try {
-    const { role, teamId, pin, clientId, seasonId } = req.body || {};
-    const snapshot = await engine.getFullSnapshot(undefined, seasonId || null);
+    const { role, teamId, pin, clientId, seasonId, workspaceId: bodyWs } = req.body || {};
+    const wsId = bodyWs || engine.getWorkspaceId();
+    const snapshot = await engine.getFullSnapshot(undefined, seasonId || null, wsId);
     const currentActive = snapshot.seasons.find((s) => s.is_active) || snapshot.activeSeason;
 
     if (role === 'auctioneer') {
       if (String(pin) === String(snapshot.state.admin_pin)) {
         if (seasonId && currentActive && seasonId !== currentActive.id) {
-          const switched = await engine.switchSeason(seasonId);
+          const switched = await engine.switchSeason(seasonId, wsId);
           const chatMessages = await engine.getRecentChatMessages();
-          broadcast(switched.event, { ...switched.payload, chatMessages }, switched.snapshot);
+          broadcast(switched.event, { ...switched.payload, chatMessages }, switched.snapshot, wsId);
         }
-        const token = signToken({ role: 'auctioneer' });
-        return res.json({ ok: true, role: 'auctioneer', token });
+        const token = signToken({ role: 'auctioneer', workspaceId: wsId });
+        return res.json({ ok: true, role: 'auctioneer', workspaceId: wsId, token });
       }
       return res.status(401).json({ error: 'Invalid Auctioneer PIN' });
     }
@@ -267,13 +314,13 @@ app.post('/api/auth/verify', async (req, res) => {
         map.set(cid, { slot, ws: null, disconnectedAt: null });
         teamSessions.set(team.id, map);
       }
-      const token = signToken({ role: 'team', teamId: team.id, memberSlot: slot, clientId: cid });
-      return res.json({ ok: true, role: 'team', teamId: team.id, memberSlot: slot, token });
+      const token = signToken({ role: 'team', teamId: team.id, memberSlot: slot, clientId: cid, workspaceId: wsId });
+      return res.json({ ok: true, role: 'team', teamId: team.id, memberSlot: slot, workspaceId: wsId, token });
     }
     if (role === 'spectator') {
       if (String(pin) === String(snapshot.state.spectator_pin || '5555')) {
-        const token = signToken({ role: 'spectator' });
-        return res.json({ ok: true, role: 'spectator', token });
+        const token = signToken({ role: 'spectator', workspaceId: wsId });
+        return res.json({ ok: true, role: 'spectator', workspaceId: wsId, token });
       }
       return res.status(401).json({ error: 'Invalid Spectator PIN' });
     }
@@ -289,6 +336,23 @@ app.post('/api/auth/logout', (req, res) => {
     teamSessions.get(teamId)?.delete(clientId);
   }
   res.json({ ok: true });
+});
+
+app.get('/api/workspaces', async (_req, res) => {
+  try {
+    res.json({ workspaces: await engine.listWorkspaces() });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to list rooms' });
+  }
+});
+
+app.post('/api/workspaces/create', requireRole('auctioneer'), async (req, res) => {
+  try {
+    const created = await engine.createWorkspace(req.body || {});
+    res.json({ ok: true, workspace: created });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Failed to create room' });
+  }
 });
 
 app.get('/api/seasons', async (_req, res) => {
@@ -439,9 +503,12 @@ initDb()
       if (autoUnsoldRunning) return;
       autoUnsoldRunning = true;
       try {
-        const result = await engine.checkAutoUnsold();
-        if (result) {
-          broadcast(result.event, result.payload, result.snapshot);
+        const allWs = await engine.listWorkspaces();
+        for (const wsItem of allWs) {
+          const result = await engine.runWithWorkspace(wsItem.id, () => engine.checkAutoUnsold());
+          if (result) {
+            broadcast(result.event, result.payload, result.snapshot, wsItem.id);
+          }
         }
       } catch {
         // ignore transient timer check errors

@@ -107,8 +107,17 @@ async function initDb() {
   const numType = USE_PG ? 'DOUBLE PRECISION' : 'REAL';
 
   await db.exec(`
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      admin_pin TEXT NOT NULL DEFAULT '8689',
+      spectator_pin TEXT NOT NULL DEFAULT '5555',
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS seasons (
       id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
       name TEXT NOT NULL,
       year INTEGER,
       is_active INTEGER NOT NULL DEFAULT 0,
@@ -219,6 +228,7 @@ async function initDb() {
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS spectator_pin TEXT NOT NULL DEFAULT '5555'");
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS timer_seconds INTEGER NOT NULL DEFAULT 60");
     await db.exec("ALTER TABLE auction_state ADD COLUMN IF NOT EXISTS bid_deadline TEXT");
+    await db.exec("ALTER TABLE seasons ADD COLUMN IF NOT EXISTS workspace_id TEXT NOT NULL DEFAULT 'default'");
     await db.exec("ALTER TABLE sets ADD COLUMN IF NOT EXISTS season_id TEXT");
     await db.exec("ALTER TABLE teams ADD COLUMN IF NOT EXISTS season_id TEXT");
     await db.exec("ALTER TABLE players ADD COLUMN IF NOT EXISTS season_id TEXT");
@@ -265,6 +275,10 @@ async function initDb() {
         await db.exec(`ALTER TABLE ${tbl} ADD COLUMN season_id TEXT`);
       }
     }
+    const seasonCols = (await db.all('PRAGMA table_info(seasons)')).map((c) => c.name);
+    if (!seasonCols.includes('workspace_id')) {
+      await db.exec("ALTER TABLE seasons ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'");
+    }
   }
 
   const existingState = await db.get('SELECT id FROM auction_state WHERE id = 1');
@@ -279,8 +293,17 @@ async function initDb() {
     await db.run("UPDATE auction_state SET timer_seconds = 60 WHERE id = 1 AND timer_seconds = 45");
   }
 
+  const defaultWs = await db.get("SELECT id FROM workspaces WHERE id = 'default'");
+  if (!defaultWs) {
+    await db.run(
+      "INSERT INTO workspaces (id, name, admin_pin, spectator_pin, created_at) VALUES ('default', 'Room 1 (Main)', ?, '5555', ?)",
+      [DEFAULT_ADMIN_PIN, new Date().toISOString()]
+    );
+  }
+  await db.run("UPDATE seasons SET workspace_id = 'default' WHERE workspace_id IS NULL OR workspace_id = ''");
+
   // Ensure default season exists and backfill existing rows
-  let activeSeason = await db.get('SELECT * FROM seasons WHERE is_active = 1');
+  let activeSeason = await db.get("SELECT * FROM seasons WHERE workspace_id = 'default' AND is_active = 1");
   if (!activeSeason) {
     const firstSeason = await db.get('SELECT * FROM seasons ORDER BY created_at ASC LIMIT 1');
     if (firstSeason) {

@@ -1,5 +1,16 @@
 const crypto = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { db, withTx } = require('./db');
+
+const workspaceContext = new AsyncLocalStorage();
+
+function getWorkspaceId(explicitWs = null) {
+  return explicitWs || workspaceContext.getStore() || 'default';
+}
+
+function runWithWorkspace(workspaceId, fn) {
+  return workspaceContext.run(workspaceId || 'default', fn);
+}
 
 const MIN_RESERVE_PER_SLOT = 30; // ₹ 0.30 Cr minimum reserve per remaining empty slot
 
@@ -53,28 +64,37 @@ function canTeamBid(team, player, state) {
   return { allowed: true, nextBid };
 }
 
-async function getActiveSeason(client = db) {
-  let season = await client.get('SELECT * FROM seasons WHERE is_active = 1 LIMIT 1');
+async function getActiveSeason(client = db, explicitWs = null) {
+  const wsId = getWorkspaceId(explicitWs);
+  let season = await client.get('SELECT * FROM seasons WHERE workspace_id = ? AND is_active = 1 LIMIT 1', [wsId]);
   if (!season) {
-    season = await client.get('SELECT * FROM seasons ORDER BY created_at ASC LIMIT 1');
+    season = await client.get('SELECT * FROM seasons WHERE workspace_id = ? ORDER BY created_at ASC LIMIT 1', [wsId]);
     if (season) {
       await client.run('UPDATE seasons SET is_active = 1 WHERE id = ?', [season.id]);
     }
   }
   if (!season) {
-    throw new Error('No auction season configured.');
+    throw new Error('No auction season configured for this room.');
   }
   return season;
 }
 
-async function getFullSnapshot(client = db, requestedSeasonId = null) {
-  const seasons = await client.all('SELECT * FROM seasons ORDER BY year DESC, created_at ASC');
+async function getFullSnapshot(client = db, requestedSeasonId = null, explicitWs = null) {
+  const wsId = getWorkspaceId(explicitWs);
+  const workspaces = await client.all('SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC');
+  const activeWorkspace = workspaces.find((w) => w.id === wsId) || { id: wsId, name: 'Room 1 (Main)' };
+  const seasons = await client.all('SELECT * FROM seasons WHERE workspace_id = ? ORDER BY year DESC, created_at ASC', [
+    wsId,
+  ]);
   let activeSeason = null;
   if (requestedSeasonId) {
-    activeSeason = await client.get('SELECT * FROM seasons WHERE id = ?', [requestedSeasonId]);
+    activeSeason = await client.get('SELECT * FROM seasons WHERE id = ? AND workspace_id = ?', [
+      requestedSeasonId,
+      wsId,
+    ]);
   }
   if (!activeSeason) {
-    activeSeason = await getActiveSeason(client);
+    activeSeason = await getActiveSeason(client, wsId);
   }
   const seasonId = activeSeason.id;
 
@@ -102,35 +122,42 @@ async function getFullSnapshot(client = db, requestedSeasonId = null) {
     [seasonId]
   );
 
-  return { state, activeSeason, seasons, sets, teams, players, recentTransactions };
+  return { workspaces, activeWorkspace, state, activeSeason, seasons, sets, teams, players, recentTransactions };
 }
 
-async function listSeasons() {
-  return db.all('SELECT * FROM seasons ORDER BY year DESC, created_at ASC');
+async function listWorkspaces() {
+  return db.all('SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC');
 }
 
-async function switchSeason(seasonId) {
+async function listSeasons(explicitWs = null) {
+  const wsId = getWorkspaceId(explicitWs);
+  return db.all('SELECT * FROM seasons WHERE workspace_id = ? ORDER BY year DESC, created_at ASC', [wsId]);
+}
+
+async function switchSeason(seasonId, explicitWs = null) {
+  const wsId = getWorkspaceId(explicitWs);
   return withTx(async (tx) => {
-    const target = await tx.get('SELECT * FROM seasons WHERE id = ?', [seasonId]);
+    const target = await tx.get('SELECT * FROM seasons WHERE id = ? AND workspace_id = ?', [seasonId, wsId]);
     if (!target) {
-      throw new Error('Season not found.');
+      throw new Error('Season not found in this room.');
     }
-    await tx.exec('UPDATE seasons SET is_active = 0');
+    await tx.run('UPDATE seasons SET is_active = 0 WHERE workspace_id = ?', [wsId]);
     await tx.run('UPDATE seasons SET is_active = 1 WHERE id = ?', [seasonId]);
     return {
       event: 'SEASON_SWITCHED',
       payload: { seasonId },
-      snapshot: await getFullSnapshot(tx),
+      snapshot: await getFullSnapshot(tx, null, wsId),
     };
   });
 }
 
-async function deleteSeason(seasonId) {
+async function deleteSeason(seasonId, explicitWs = null) {
+  const wsId = getWorkspaceId(explicitWs);
   return withTx(async (tx) => {
-    const target = await tx.get('SELECT * FROM seasons WHERE id = ?', [seasonId]);
+    const target = await tx.get('SELECT * FROM seasons WHERE id = ? AND workspace_id = ?', [seasonId, wsId]);
     if (!target) throw new Error('Season not found.');
     if (target.is_active) throw new Error('Cannot delete the currently active season.');
-    const all = await tx.all('SELECT id FROM seasons');
+    const all = await tx.all('SELECT id FROM seasons WHERE workspace_id = ?', [wsId]);
     if (all.length <= 1) throw new Error('Cannot delete the only remaining season.');
 
     await tx.run('DELETE FROM chat_messages WHERE season_id = ?', [seasonId]);
@@ -325,17 +352,25 @@ async function createSeason({ name, year, players, teams, retainedPlayers = [], 
   }
 
   return withTx(async (tx) => {
+    const wsId = getWorkspaceId();
+    const wsRow = await tx.get('SELECT admin_pin, spectator_pin FROM workspaces WHERE id = ?', [wsId]);
     const seasonId = uid();
-    await tx.exec('UPDATE seasons SET is_active = 0');
+    await tx.run('UPDATE seasons SET is_active = 0 WHERE workspace_id = ?', [wsId]);
     await tx.run(
-      'INSERT INTO seasons (id, name, year, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
-      [seasonId, String(name).trim(), year ? Number(year) : null, nowIso()]
+      'INSERT INTO seasons (id, workspace_id, name, year, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+      [seasonId, wsId, String(name).trim(), year ? Number(year) : null, nowIso()]
     );
     await tx.run(
       `INSERT INTO season_states (
         season_id, status, bid_increment, timer_seconds, admin_pin, spectator_pin, updated_at
-      ) VALUES (?, 'setup', ?, 60, ?, '5555', ?)`,
-      [seasonId, Number(bidIncrement) || 25, process.env.ADMIN_PIN || '8689', nowIso()]
+      ) VALUES (?, 'setup', ?, 60, ?, ?, ?)`,
+      [
+        seasonId,
+        Number(bidIncrement) || 25,
+        wsRow?.admin_pin || process.env.ADMIN_PIN || '8689',
+        wsRow?.spectator_pin || '5555',
+        nowIso(),
+      ]
     );
 
     await populateSeasonData(tx, seasonId, { players, teams, retainedPlayers, bidIncrement });
@@ -1906,17 +1941,25 @@ async function rolloverSeason({
       };
     });
 
+    const wsId = getWorkspaceId();
+    const wsRow = await tx.get('SELECT admin_pin, spectator_pin FROM workspaces WHERE id = ?', [wsId]);
     const seasonId = uid();
-    await tx.exec('UPDATE seasons SET is_active = 0');
+    await tx.run('UPDATE seasons SET is_active = 0 WHERE workspace_id = ?', [wsId]);
     await tx.run(
-      'INSERT INTO seasons (id, name, year, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
-      [seasonId, String(name).trim(), year ? Number(year) : null, nowIso()]
+      'INSERT INTO seasons (id, workspace_id, name, year, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+      [seasonId, wsId, String(name).trim(), year ? Number(year) : null, nowIso()]
     );
     await tx.run(
       `INSERT INTO season_states (
         season_id, status, bid_increment, timer_seconds, admin_pin, spectator_pin, updated_at
-      ) VALUES (?, 'setup', ?, 60, ?, '5555', ?)`,
-      [seasonId, Number(bidIncrement) || 25, process.env.ADMIN_PIN || '8689', nowIso()]
+      ) VALUES (?, 'setup', ?, 60, ?, ?, ?)`,
+      [
+        seasonId,
+        Number(bidIncrement) || 25,
+        wsRow?.admin_pin || process.env.ADMIN_PIN || '8689',
+        wsRow?.spectator_pin || '5555',
+        nowIso(),
+      ]
     );
 
     await populateSeasonData(tx, seasonId, {
@@ -1934,7 +1977,168 @@ async function rolloverSeason({
   });
 }
 
+async function createWorkspace({
+  id,
+  name,
+  adminPin,
+  spectatorPin = '6666',
+  teamPinStart = 2001,
+  sourceWorkspaceId = 'default',
+}) {
+  if (!name || !String(name).trim()) throw new Error('Room name is required.');
+  if (!adminPin || !String(adminPin).trim()) throw new Error('Admin PIN is required.');
+
+  return withTx(async (tx) => {
+    const wsId = id || `room-${uid().slice(0, 8)}`;
+    const existing = await tx.get('SELECT id FROM workspaces WHERE id = ?', [wsId]);
+    if (existing) throw new Error(`Room "${wsId}" already exists.`);
+
+    await tx.run(
+      'INSERT INTO workspaces (id, name, admin_pin, spectator_pin, created_at) VALUES (?, ?, ?, ?, ?)',
+      [wsId, String(name).trim(), String(adminPin).trim(), String(spectatorPin).trim(), nowIso()]
+    );
+
+    const srcSeasons = await tx.all(
+      'SELECT * FROM seasons WHERE workspace_id = ? ORDER BY year ASC, created_at ASC',
+      [sourceWorkspaceId]
+    );
+    const has2027 = srcSeasons.some((s) => s.year === 2027 || s.name === 'IPL 2027');
+
+    for (let sIdx = 0; sIdx < srcSeasons.length; sIdx++) {
+      const s = srcSeasons[sIdx];
+      const newSeasonId = uid();
+      const isDefaultActive = has2027 ? (s.year === 2027 || s.name === 'IPL 2027' ? 1 : 0) : (sIdx === 0 ? 1 : 0);
+
+      await tx.run(
+        'INSERT INTO seasons (id, workspace_id, name, year, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [newSeasonId, wsId, s.name, s.year, isDefaultActive, nowIso()]
+      );
+
+      const srcState = await tx.get('SELECT * FROM season_states WHERE season_id = ?', [s.id]);
+      await tx.run(
+        `INSERT INTO season_states (
+          season_id, status, current_set_id, current_player_id, current_bid,
+          highest_bidder_team_id, pending_bid_team_id, pending_bid_amount,
+          bid_increment, timer_seconds, bid_deadline, admin_pin, spectator_pin, updated_at
+        ) VALUES (?, 'setup', NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, NULL, ?, ?, ?)`,
+        [
+          newSeasonId,
+          srcState?.bid_increment ?? 25,
+          srcState?.timer_seconds ?? 60,
+          String(adminPin).trim(),
+          String(spectatorPin).trim(),
+          nowIso(),
+        ]
+      );
+
+      const setIdMap = new Map();
+      const srcSets = await tx.all('SELECT * FROM sets WHERE season_id = ? ORDER BY sort_order ASC', [s.id]);
+      for (const st of srcSets) {
+        if (st.name.startsWith('Released ')) continue;
+        const newSetId = uid();
+        setIdMap.set(st.id, newSetId);
+        await tx.run(
+          'INSERT INTO sets (id, season_id, name, sort_order, status) VALUES (?, ?, ?, ?, ?)',
+          [newSetId, newSeasonId, st.name, st.sort_order, st.name === 'Retained' ? 'completed' : 'pending']
+        );
+      }
+
+      const teamIdMap = new Map();
+      const srcTeams = await tx.all('SELECT * FROM teams WHERE season_id = ? ORDER BY short_code ASC', [s.id]);
+      for (let tIdx = 0; tIdx < srcTeams.length; tIdx++) {
+        const t = srcTeams[tIdx];
+        const newTeamId = uid();
+        teamIdMap.set(t.id, newTeamId);
+        const pin = String(Number(teamPinStart) + tIdx);
+        await tx.run(
+          `INSERT INTO teams (
+            id, season_id, name, short_code, primary_color, secondary_color, logo_url,
+            total_purse, remaining_purse, initial_remaining_purse,
+            total_slots, remaining_slots, initial_remaining_slots,
+            foreign_slot_limit, remaining_foreign_slots, initial_remaining_foreign_slots,
+            access_pin
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            newTeamId,
+            newSeasonId,
+            t.name,
+            t.short_code,
+            t.primary_color,
+            t.secondary_color,
+            t.logo_url,
+            t.total_purse,
+            t.initial_remaining_purse ?? t.remaining_purse,
+            t.initial_remaining_purse ?? t.remaining_purse,
+            t.total_slots,
+            t.initial_remaining_slots ?? t.remaining_slots,
+            t.initial_remaining_slots ?? t.remaining_slots,
+            t.foreign_slot_limit,
+            t.initial_remaining_foreign_slots ?? t.remaining_foreign_slots,
+            t.initial_remaining_foreign_slots ?? t.remaining_foreign_slots,
+            pin,
+          ]
+        );
+      }
+
+      const srcPlayers = await tx.all('SELECT * FROM players WHERE season_id = ?', [s.id]);
+      for (const p of srcPlayers) {
+        const mappedSetId = setIdMap.get(p.set_id) || Array.from(setIdMap.values())[0];
+        const mappedOrigSetId = setIdMap.get(p.original_set_id) || mappedSetId;
+        const retainedSetObj = srcSets.find((x) => x.name === 'Retained');
+        const isRetained = retainedSetObj && p.set_id === retainedSetObj.id;
+        let cleanStats = p.stats_json;
+        if (cleanStats) {
+          try {
+            const parsed = JSON.parse(cleanStats);
+            if (parsed && (parsed._tradeBackup || parsed._releaseBackup)) {
+              delete parsed._tradeBackup;
+              delete parsed._releaseBackup;
+              cleanStats = Object.keys(parsed).length > 0 ? JSON.stringify(parsed) : null;
+            }
+          } catch {
+            // keep
+          }
+        }
+        await tx.run(
+          `INSERT INTO players (
+            id, season_id, name, set_id, original_set_id, role, base_price, nationality, is_overseas,
+            photo_url, stats_json, status, sold_price, sold_to_team_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            uid(),
+            newSeasonId,
+            p.name,
+            mappedSetId,
+            mappedOrigSetId,
+            p.role,
+            p.base_price,
+            p.nationality,
+            p.is_overseas,
+            p.photo_url,
+            cleanStats,
+            isRetained ? 'sold' : 'available',
+            isRetained ? p.sold_price : null,
+            isRetained ? teamIdMap.get(p.sold_to_team_id) || null : null,
+          ]
+        );
+      }
+    }
+
+    return {
+      workspaceId: wsId,
+      name: String(name).trim(),
+      adminPin: String(adminPin).trim(),
+      spectatorPin: String(spectatorPin).trim(),
+      teamPinStart: Number(teamPinStart),
+    };
+  });
+}
+
 module.exports = {
+  runWithWorkspace,
+  getWorkspaceId,
+  listWorkspaces,
+  createWorkspace,
   canTeamBid,
   getFullSnapshot,
   listSeasons,

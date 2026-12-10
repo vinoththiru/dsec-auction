@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Users, Eye, Lock, Calendar, Gavel } from 'lucide-react';
+import { Shield, Users, Eye, Lock, Calendar, Gavel, Layers } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
@@ -16,6 +16,9 @@ export default function RoleLoginModal({
   teams: initialTeams,
   seasons = [],
   activeSeason,
+  workspaces = [],
+  workspaceId = 'default',
+  onWorkspaceChange,
   onLogin,
 }) {
   const [selectedSeasonId, setSelectedSeasonId] = useState(
@@ -29,16 +32,25 @@ export default function RoleLoginModal({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!selectedSeasonId && activeSeason?.id) {
+    setTeams(initialTeams || []);
+    setSelectedTeamId(initialTeams[0]?.id || '');
+  }, [initialTeams, workspaceId]);
+
+  useEffect(() => {
+    if (activeSeason?.id) {
       setSelectedSeasonId(activeSeason.id);
+    } else if (seasons[0]?.id) {
+      setSelectedSeasonId(seasons[0].id);
     }
-  }, [activeSeason, selectedSeasonId]);
+  }, [activeSeason, seasons, workspaceId]);
 
   const handleSeasonSelect = async (seasonId) => {
     setSelectedSeasonId(seasonId);
     setError('');
     try {
-      const res = await fetch(`/api/state?seasonId=${encodeURIComponent(seasonId)}`);
+      const res = await fetch(
+        `/api/state?workspace=${encodeURIComponent(workspaceId)}&seasonId=${encodeURIComponent(seasonId)}`
+      );
       const data = await res.json();
       if (res.ok && Array.isArray(data.teams)) {
         setTeams(data.teams);
@@ -57,13 +69,14 @@ export default function RoleLoginModal({
       const clientId = getClientId();
       const res = await fetch('/api/auth/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-workspace-id': workspaceId },
         body: JSON.stringify({
           role: selectedRole,
           teamId: selectedRole === 'team' ? selectedTeamId || teams[0]?.id : undefined,
           pin,
           clientId,
           seasonId: selectedSeasonId || undefined,
+          workspaceId,
         }),
       });
       const data = await res.json();
@@ -72,6 +85,7 @@ export default function RoleLoginModal({
         role: data.role,
         teamId: data.teamId || null,
         memberSlot: data.memberSlot || null,
+        workspaceId: data.workspaceId || workspaceId,
         token: data.token,
         clientId,
       });
@@ -102,6 +116,30 @@ export default function RoleLoginModal({
           </h1>
           <p className="text-slate-400 text-sm mt-2">Select your season &amp; role to enter the auction room ⚡</p>
         </div>
+
+        {workspaces.length > 1 && (
+          <div className="mb-4">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-indigo-400" />
+              Select Auction Room / Set
+            </label>
+            <select
+              value={workspaceId}
+              onChange={(e) => {
+                setError('');
+                setPin('');
+                onWorkspaceChange?.(e.target.value);
+              }}
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-800/90 border border-indigo-400/30 text-sm font-bold text-white focus:outline-none focus:border-indigo-400 cursor-pointer"
+            >
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id} className="bg-slate-900 text-white">
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {seasons.length > 0 && (
           <div className="mb-5">
