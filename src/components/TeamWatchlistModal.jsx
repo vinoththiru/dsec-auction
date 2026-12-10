@@ -130,16 +130,16 @@ export default function TeamWatchlistModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-amber-400/25 bg-slate-900 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-blue-400/25 bg-[#0c111d]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/10 bg-slate-950/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-white/10 bg-[#070a12]/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <TeamBadge team={team} size="md" />
             <div>
-              <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <Star className="w-4 h-4 text-blue-400 fill-blue-400" />
                 <span>{team.short_code} Watchlist &amp; Auto-Bid Planner</span>
               </h2>
               <p className="text-xs text-slate-400">
@@ -160,7 +160,7 @@ export default function TeamWatchlistModal({
         {/* Filters */}
         <div className="p-4 border-b border-white/10 bg-slate-900/80 space-y-2.5">
           {toast && (
-            <div className="px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 text-xs font-black flex items-center justify-between shadow-lg">
+            <div className="px-3.5 py-2 rounded-xl border border-blue-400/45 bg-blue-500/20 text-blue-100 text-xs font-bold flex items-center justify-between shadow-lg">
               <span>{toast}</span>
               <button
                 type="button"
@@ -184,7 +184,7 @@ export default function TeamWatchlistModal({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search upcoming players by name, role, or set..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -193,11 +193,11 @@ export default function TeamWatchlistModal({
               onClick={() => setOnlyBookmarked((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 onlyBookmarked
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-300'
+                  ? 'border-blue-400 bg-blue-500/20 text-blue-300'
                   : 'border-white/10 bg-slate-950 text-slate-300 hover:border-white/25'
               }`}
             >
-              <Star className="w-3.5 h-3.5 text-amber-400" />
+              <Star className="w-3.5 h-3.5 text-blue-400" />
               Bookmarked ({watchlist.length})
             </button>
           </div>
@@ -210,7 +210,7 @@ export default function TeamWatchlistModal({
                 onClick={() => setRoleFilter(rf)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                   roleFilter === rf
-                    ? 'bg-amber-500 text-slate-950'
+                    ? 'bg-blue-500 text-white'
                     : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
                 }`}
               >
@@ -232,7 +232,7 @@ export default function TeamWatchlistModal({
                 key={player.id}
                 className={`p-3 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                   isMarked
-                    ? 'border-amber-400/40 bg-amber-500/10'
+                    ? 'border-blue-400/40 bg-blue-500/10'
                     : 'border-white/10 bg-slate-950/60 hover:border-white/25'
                 }`}
               >
@@ -240,14 +240,14 @@ export default function TeamWatchlistModal({
                   <div className="text-sm font-bold text-white flex items-center gap-2 flex-wrap">
                     <span>{player.name}</span>
                     {player.is_overseas && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-black">
+                      <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">
                         OS
                       </span>
                     )}
                     <span className="px-2 py-0.5 rounded bg-white/10 text-slate-300 text-[10px] font-semibold">
                       {player.role}
                     </span>
-                    <span className="text-xs text-emerald-400 font-bold">
+                    <span className="text-xs text-blue-400 font-bold">
                       Base {formatCr(player.base_price)}
                     </span>
                   </div>
@@ -271,9 +271,9 @@ export default function TeamWatchlistModal({
                             }));
                             saveBookmark(player.id, nextAuto, draft.maxAutoBid);
                           }}
-                          className="accent-amber-400"
+                          className="accent-blue-500"
                         />
-                        <Zap className="w-3 h-3 text-amber-400" />
+                        <Zap className="w-3 h-3 text-blue-400" />
                         Auto-Start
                       </label>
 
@@ -297,8 +297,8 @@ export default function TeamWatchlistModal({
                         onClick={() => saveBookmark(player.id, draft.autoStartBid, draft.maxAutoBid, false)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-white text-xs font-bold cursor-pointer transition ${
                           savedId === player.id
-                            ? 'bg-emerald-500 text-slate-950'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
+                            ? 'bg-blue-400 text-slate-950'
+                            : 'bg-blue-600 hover:bg-blue-500'
                         } disabled:opacity-50`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
@@ -320,7 +320,7 @@ export default function TeamWatchlistModal({
                       type="button"
                       disabled={isBusy}
                       onClick={() => saveBookmark(player.id, false, '', true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/35 border border-blue-400/40 text-blue-300 text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       <Star className="w-3.5 h-3.5" /> {isBusy ? 'Adding...' : 'Bookmark'}
                     </button>

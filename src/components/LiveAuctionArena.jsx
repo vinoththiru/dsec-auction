@@ -398,21 +398,21 @@ export default function LiveAuctionArena({
       {session.role === 'team' && myTeam && (
         <div className="space-y-2.5">
           {activeWatchItem && (
-            <div className="rounded-2xl border border-lime-400/60 bg-gradient-to-r from-lime-400/20 via-violet-500/20 to-lime-400/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-lg animate-card-enter">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-lime-200">
-                <Star className="w-4 h-4 text-lime-400 fill-lime-400 shrink-0" />
+            <div className="rounded-2xl border border-blue-400/50 bg-blue-500/15 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-lg animate-card-enter">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-blue-100">
+                <Star className="w-4 h-4 text-blue-400 fill-blue-400 shrink-0" />
                 <span>
                   WATCHLIST DROP ALERT: {currentPlayer?.name} is on the block!
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] font-bold">
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
                 {activeWatchItem.auto_start_bid ? (
-                  <span className="px-2 py-0.5 rounded bg-lime-400/20 text-lime-300 border border-lime-400/40">
+                  <span className="px-2 py-0.5 rounded bg-blue-500/25 text-blue-200 border border-blue-400/40">
                     ⚡ Auto-Start ON
                   </span>
                 ) : null}
                 {activeWatchItem.max_auto_bid ? (
-                  <span className="px-2 py-0.5 rounded bg-violet-500/25 text-violet-200 border border-violet-400/40">
+                  <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 border border-white/20">
                     Max Auto-Bid: {formatCr(activeWatchItem.max_auto_bid)}
                   </span>
                 ) : null}
@@ -420,13 +420,13 @@ export default function LiveAuctionArena({
             </div>
           )}
 
-          <div className="sticky bottom-3 z-20 md:static genz-card rounded-3xl p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xl border-lime-400/25">
+          <div className="sticky bottom-3 z-20 md:static genz-card rounded-3xl p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xl border-blue-400/25">
             <div className="flex items-center gap-3">
               <TeamBadge team={myTeam} size="md" />
               <div className="min-w-0">
-                <div className="text-sm font-black text-white truncate">{myTeam.name}</div>
+                <div className="text-sm font-bold text-white truncate">{myTeam.name}</div>
                 <div className="text-xs text-slate-300 tabular-nums">
-                  <span className="text-lime-400 font-black">{formatCr(myTeam.remaining_purse)}</span> •{' '}
+                  <span className="text-blue-400 font-bold">{formatCr(myTeam.remaining_purse)}</span> •{' '}
                   {myTeam.remaining_slots} slots • {myTeam.remaining_foreign_slots} OS
                 </div>
               </div>
@@ -439,20 +439,20 @@ export default function LiveAuctionArena({
                   onClick={onOpenWatchlist}
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl genz-btn-violet text-xs shadow-lg cursor-pointer"
                 >
-                  <Star className="w-4 h-4 text-lime-300 fill-lime-300" />
+                  <Star className="w-4 h-4 text-blue-400 fill-blue-400" />
                   Shortlist ({watchlist.length})
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowPlayingXI(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 sm:py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs shadow-lg transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 sm:py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs shadow-lg transition cursor-pointer"
               >
-                <ClipboardList className="w-4 h-4 text-lime-400" />
+                <ClipboardList className="w-4 h-4 text-blue-400" />
                 🏏 Playing XI + Impact
               </button>
               {state.pending_bid_team_id === myTeam.id ? (
-                <div className="px-5 py-2.5 rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-200 text-sm font-black text-center">
+                <div className="px-5 py-2.5 rounded-xl bg-blue-500/20 border border-blue-400/40 text-blue-200 text-sm font-bold text-center">
                   Bid {formatCr(state.pending_bid_amount)} Sent
                 </div>
               ) : (
@@ -488,7 +488,7 @@ export default function LiveAuctionArena({
           <div className="flex items-center gap-3.5">
             <TeamBadge team={myTeam} size="md" />
             <div>
-              <div className="text-sm font-black text-white group-hover:text-lime-300 transition">
+              <div className="text-sm font-bold text-white group-hover:text-blue-400 transition">
                 {myTeam.name} — Your Live Squad &amp; Purse
               </div>
               <div className="text-xs text-slate-400 tabular-nums">
@@ -501,7 +501,7 @@ export default function LiveAuctionArena({
               </div>
             </div>
           </div>
-          <span className="px-3.5 py-1.5 rounded-xl bg-lime-400/15 border border-lime-400/35 text-lime-300 text-xs font-black shrink-0">
+          <span className="px-3.5 py-1.5 rounded-xl bg-blue-500/15 border border-blue-400/35 text-blue-300 text-xs font-bold shrink-0">
             View My Squad →
           </span>
         </button>
