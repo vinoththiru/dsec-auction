@@ -100,7 +100,7 @@ export default function RoleLoginModal({
     <div className="min-h-screen flex items-center justify-center bg-genz-canvas p-4">
       <div className="w-full max-w-lg genz-card rounded-3xl p-8 shadow-2xl animate-card-enter">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#967226]/30 border border-[#d4af5a]/30 text-[#ebd394] text-xs font-semibold tracking-widest uppercase mb-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#e11d48]/30 border border-[#f43f5e]/30 text-[#fda4af] text-xs font-semibold tracking-widest uppercase mb-3">
             <span>IPL-Style Live Player Auction</span>
           </div>
           <h1 className="text-4xl font-black tracking-tight text-white inline-flex items-center justify-center gap-3">
@@ -108,7 +108,7 @@ export default function RoleLoginModal({
               <Gavel className="w-6 h-6" />
             </span>
             <span>
-              DSEC <span className="text-[#e5c77b]">AUCTION</span>
+              DSEC <span className="text-[#fb7185]">AUCTION</span>
             </span>
           </h1>
           <p className="text-slate-400 text-sm mt-2">Select your room, season &amp; role to enter</p>
@@ -117,7 +117,7 @@ export default function RoleLoginModal({
         {workspaces.length > 1 && (
           <div className="mb-4">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#e5c77b]" />
+              <Layers className="w-3.5 h-3.5 text-[#fb7185]" />
               Select Auction Room / Set
             </label>
             <select
@@ -127,7 +127,7 @@ export default function RoleLoginModal({
                 setPin('');
                 onWorkspaceChange?.(e.target.value);
               }}
-              className="w-full px-4 py-2.5 rounded-xl bg-[#0f131c] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#d4af5a] cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-xl bg-[#0f172a] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#f43f5e] cursor-pointer"
             >
               {workspaces.map((w) => (
                 <option key={w.id} value={w.id} className="bg-slate-900 text-white">
@@ -141,13 +141,13 @@ export default function RoleLoginModal({
         {seasons.length > 0 && (
           <div className="mb-5">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#e5c77b]" />
+              <Calendar className="w-3.5 h-3.5 text-[#fb7185]" />
               Select Auction Season / Year
             </label>
             <select
               value={selectedSeasonId || ''}
               onChange={(e) => handleSeasonSelect(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl bg-[#0f131c] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#d4af5a] cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-xl bg-[#0f172a] border border-white/15 text-sm font-semibold text-white focus:outline-none focus:border-[#f43f5e] cursor-pointer"
             >
               {seasons.map((s) => (
                 <option key={s.id} value={s.id} className="bg-slate-900 text-white">
@@ -168,11 +168,11 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'auctioneer'
-                ? 'border-[#d4af5a] bg-[#967226]/35 text-[#fcfaf5]'
+                ? 'border-[#f43f5e] bg-[#e11d48]/35 text-[#ffffff]'
                 : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Shield className="w-5 h-5 mx-auto mb-1.5 text-[#e5c77b]" />
+            <Shield className="w-5 h-5 mx-auto mb-1.5 text-[#fb7185]" />
             <div className="text-xs font-bold">Auctioneer</div>
           </button>
 
@@ -186,11 +186,11 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'team'
-                ? 'border-[#d4af5a] bg-[#967226]/35 text-[#fcfaf5]'
+                ? 'border-[#f43f5e] bg-[#e11d48]/35 text-[#ffffff]'
                 : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Users className="w-5 h-5 mx-auto mb-1.5 text-[#e5c77b]" />
+            <Users className="w-5 h-5 mx-auto mb-1.5 text-[#fb7185]" />
             <div className="text-xs font-bold">Team Rep</div>
           </button>
 
@@ -203,11 +203,11 @@ export default function RoleLoginModal({
             }}
             className={`p-3.5 rounded-2xl border text-center transition cursor-pointer ${
               selectedRole === 'spectator'
-                ? 'border-[#d4af5a] bg-[#967226]/35 text-[#fcfaf5]'
+                ? 'border-[#f43f5e] bg-[#e11d48]/35 text-[#ffffff]'
                 : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
             }`}
           >
-            <Eye className="w-5 h-5 mx-auto mb-1.5 text-[#e5c77b]" />
+            <Eye className="w-5 h-5 mx-auto mb-1.5 text-[#fb7185]" />
             <div className="text-xs font-bold">Spectator</div>
           </button>
         </div>
@@ -265,7 +265,7 @@ export default function RoleLoginModal({
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="Enter PIN"
                 autoComplete="new-password"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0f131c] border border-white/15 text-white text-sm focus:outline-none focus:border-[#d4af5a]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0f172a] border border-white/15 text-white text-sm focus:outline-none focus:border-[#f43f5e]"
                 required
               />
             </div>
