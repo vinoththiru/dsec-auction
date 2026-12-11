@@ -16,6 +16,13 @@ import { formatCr } from './utils/formatPrice';
 import { soundFx } from './utils/soundFx';
 import { createDemoSnapshot, runDemoAction } from './utils/demoEngine';
 
+function resolveRoom2WorkspaceId(workspaces = []) {
+  const room2 =
+    workspaces.find((w) => w.id !== 'default' && (/room\s*2/i.test(w.name || '') || w.id.includes('2'))) ||
+    workspaces.find((w) => w.id !== 'default');
+  return room2?.id || 'default';
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState(null);
   const [demoSnapshot, setDemoSnapshot] = useState(null);
@@ -103,11 +110,7 @@ export default function App() {
   const startDemoMode = useCallback(
     async (role = 'auctioneer', teamId = null) => {
       if (!snapshot) return;
-      const workspaces = snapshot.workspaces || [];
-      const room2Ws =
-        workspaces.find((w) => w.id === 'room2' || w.id === 'room_2' || /room\s*2/i.test(w.name || '')) ||
-        workspaces[1];
-      const demoWsId = room2Ws?.id || 'default';
+      const demoWsId = resolveRoom2WorkspaceId(snapshot.workspaces || []);
 
       let base = demoBaseRef.current;
       if (!base || base.activeWorkspace?.id !== demoWsId) {
@@ -186,11 +189,23 @@ export default function App() {
     }
     fetch(`/api/state?workspace=${encodeURIComponent(workspaceId)}`)
       .then((r) => r.json())
-      .then((data) => {
+      .then(async (data) => {
         setSnapshot(data);
-        if (!demoBaseRef.current) demoBaseRef.current = data;
-        if (session?.isDemo && !demoSnapshot) {
-          setDemoSnapshot(createDemoSnapshot(data));
+        const room2Id = resolveRoom2WorkspaceId(data.workspaces || []);
+        if (session?.isDemo) {
+          let demoSource = data;
+          if (room2Id !== data.activeWorkspace?.id) {
+            try {
+              const r2 = await fetch(`/api/state?workspace=${encodeURIComponent(room2Id)}`);
+              if (r2.ok) demoSource = await r2.json();
+            } catch {
+              // fallback to current workspace data
+            }
+          }
+          demoBaseRef.current = demoSource;
+          setDemoSnapshot((prev) => prev || createDemoSnapshot(demoSource));
+        } else if (!demoBaseRef.current && data.activeWorkspace?.id === room2Id) {
+          demoBaseRef.current = data;
         }
       })
       .catch(() => {});
@@ -333,6 +348,22 @@ export default function App() {
       startDemoMode('auctioneer');
     }
   }, [snapshot, session, startDemoMode]);
+
+  useEffect(() => {
+    if (!session?.isDemo || !demoSnapshot?.state?.current_player_id || !demoSnapshot?.state?.bid_deadline) {
+      return undefined;
+    }
+    const msLeft = new Date(demoSnapshot.state.bid_deadline).getTime() - Date.now();
+    const timer = setTimeout(() => {
+      performAction('/api/auction/finalize').catch(() => {});
+    }, Math.max(100, msLeft + 150));
+    return () => clearTimeout(timer);
+  }, [
+    session?.isDemo,
+    demoSnapshot?.state?.current_player_id,
+    demoSnapshot?.state?.bid_deadline,
+    performAction,
+  ]);
 
   useEffect(() => {
     if (session?.role === 'team' && session?.token) {

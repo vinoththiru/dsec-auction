@@ -10,12 +10,36 @@ export function getDemoBidIncrement(currentBid) {
   return 25;
 }
 
+function findFirstAuctionSetId(sets = [], players = []) {
+  const nonRetained = sets.filter(
+    (s) =>
+      String(s.name || '').trim().toLowerCase() !== 'retained' &&
+      s.status !== 'completed' &&
+      s.status !== 'skipped'
+  );
+  const withAvailable = nonRetained.find((s) =>
+    players.some((p) => p.set_id === s.id && p.status === 'available')
+  );
+  return (withAvailable || nonRetained[0] || sets[0])?.id || null;
+}
+
 export function createDemoSnapshot(baseSnapshot) {
   const snap = cloneSnapshot(baseSnapshot);
   snap.isDemo = true;
   snap.demoHistory = [];
+  const sets = snap.sets || [];
+  const players = snap.players || [];
+  const firstSetId = findFirstAuctionSetId(sets, players);
   if (!snap.state) {
-    snap.state = { status: 'setup', current_set_id: snap.sets?.[0]?.id || null };
+    snap.state = { status: 'setup', current_set_id: firstSetId, timer_seconds: 60 };
+  } else {
+    const curSet = sets.find((s) => s.id === snap.state.current_set_id);
+    if (!curSet || String(curSet.name || '').trim().toLowerCase() === 'retained') {
+      snap.state.current_set_id = firstSetId;
+    }
+    if (!snap.state.timer_seconds) {
+      snap.state.timer_seconds = 60;
+    }
   }
   return snap;
 }
@@ -44,8 +68,9 @@ export async function runDemoAction(prevSnap, url, body = {}) {
 
   if (url === '/api/auction/start') {
     state.status = 'live';
-    if (!state.current_set_id && sets.length > 0) {
-      state.current_set_id = sets[0].id;
+    const curSet = sets.find((s) => s.id === state.current_set_id);
+    if (!curSet || String(curSet.name || '').trim().toLowerCase() === 'retained') {
+      state.current_set_id = findFirstAuctionSetId(sets, players);
     }
     return { ok: true, event: 'AUCTION_STARTED', snapshot: snap };
   }
@@ -58,11 +83,12 @@ export async function runDemoAction(prevSnap, url, body = {}) {
       throw new Error('No remaining players in this set.');
     }
     const picked = available[Math.floor(Math.random() * available.length)];
+    const timerSec = Number(state.timer_seconds || 60);
     state.current_player_id = picked.id;
     state.current_bid = Number(picked.base_price || 30);
     state.highest_bidder_team_id = null;
     state.pending_bids = [];
-    state.timer_ends_at = Date.now() + 60000;
+    state.bid_deadline = new Date(Date.now() + timerSec * 1000).toISOString();
     return { ok: true, event: 'PLAYER_DRAWN', payload: { player: picked }, snapshot: snap };
   }
 
@@ -70,11 +96,12 @@ export async function runDemoAction(prevSnap, url, body = {}) {
     const picked = players.find((p) => p.id === body.playerId);
     if (!picked) throw new Error('Player not found.');
     if (picked.set_id) state.current_set_id = picked.set_id;
+    const timerSec = Number(state.timer_seconds || 60);
     state.current_player_id = picked.id;
     state.current_bid = Number(picked.base_price || 30);
     state.highest_bidder_team_id = null;
     state.pending_bids = [];
-    state.timer_ends_at = Date.now() + 60000;
+    state.bid_deadline = new Date(Date.now() + timerSec * 1000).toISOString();
     return { ok: true, event: 'PLAYER_DRAWN', payload: { player: picked }, snapshot: snap };
   }
 
@@ -112,10 +139,11 @@ export async function runDemoAction(prevSnap, url, body = {}) {
       throw new Error(`${team.short_code} does not have enough purse for this bid.`);
     }
 
+    const timerSec = Number(state.timer_seconds || 60);
     state.current_bid = finalBid;
     state.highest_bidder_team_id = team.id;
     state.pending_bids = [];
-    state.timer_ends_at = Date.now() + 60000;
+    state.bid_deadline = new Date(Date.now() + timerSec * 1000).toISOString();
     return {
       ok: true,
       event: 'BID_CONFIRMED',
@@ -164,7 +192,7 @@ export async function runDemoAction(prevSnap, url, body = {}) {
       state.current_bid = 0;
       state.highest_bidder_team_id = null;
       state.pending_bids = [];
-      state.timer_ends_at = null;
+      state.bid_deadline = null;
 
       return {
         ok: true,
@@ -187,7 +215,7 @@ export async function runDemoAction(prevSnap, url, body = {}) {
     state.current_bid = 0;
     state.highest_bidder_team_id = null;
     state.pending_bids = [];
-    state.timer_ends_at = null;
+    state.bid_deadline = null;
 
     return {
       ok: true,
@@ -225,12 +253,18 @@ export async function runDemoAction(prevSnap, url, body = {}) {
     if (currentSet) {
       currentSet.status = body.skip ? 'skipped' : 'completed';
     }
-    const nextSet = sets.find((s) => s.id !== state.current_set_id && s.status !== 'completed' && s.status !== 'skipped');
+    const nextSet = sets.find(
+      (s) =>
+        s.id !== state.current_set_id &&
+        String(s.name || '').trim().toLowerCase() !== 'retained' &&
+        s.status !== 'completed' &&
+        s.status !== 'skipped'
+    );
     state.current_player_id = null;
     state.current_bid = 0;
     state.highest_bidder_team_id = null;
     state.pending_bids = [];
-    state.timer_ends_at = null;
+    state.bid_deadline = null;
     if (nextSet) {
       state.current_set_id = nextSet.id;
     } else {
@@ -245,12 +279,16 @@ export async function runDemoAction(prevSnap, url, body = {}) {
     state.current_bid = 0;
     state.highest_bidder_team_id = null;
     state.pending_bids = [];
-    state.timer_ends_at = null;
+    state.bid_deadline = null;
     return { ok: true, snapshot: snap };
   }
 
   if (url === '/api/auction/timer') {
-    state.timer_ends_at = Date.now() + Number(body.seconds || 60) * 1000;
+    const sec = Math.max(5, Number(body.seconds || 60));
+    state.timer_seconds = sec;
+    state.bid_deadline = state.current_player_id
+      ? new Date(Date.now() + sec * 1000).toISOString()
+      : null;
     return { ok: true, snapshot: snap };
   }
 
