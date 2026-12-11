@@ -99,6 +99,7 @@ class SoundFX {
     this.pendingLocalEchoes = 0;
     this.lastLocalBidTime = 0;
     this.lastIndexBySlot = new Map();
+    this.forceSynthOnly = false;
   }
 
   get muted() {
@@ -150,7 +151,7 @@ class SoundFX {
   }
 
   preloadAll() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.forceSynthOnly) return;
     const urls = new Set();
     for (const def of Object.values(DEFAULT_CLIP_BANK)) {
       def.clips.forEach((c) => urls.add(c.src));
@@ -217,7 +218,7 @@ class SoundFX {
 
   playClipObject(clip, fallbackFn) {
     if (this.settings.muteAll || typeof window === 'undefined') return;
-    if (this.settings.useSynthOnly || !clip?.src) {
+    if (this.forceSynthOnly || this.settings.useSynthOnly || !clip?.src) {
       if (fallbackFn) fallbackFn();
       return;
     }

@@ -157,7 +157,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    soundFx.preloadAll();
+    soundFx.forceSynthOnly = Boolean(session?.isDemo);
+    if (!session?.isDemo) {
+      soundFx.preloadAll();
+    }
+  }, [session?.isDemo]);
+
+  useEffect(() => {
+    if (!session?.isDemo) {
+      soundFx.preloadAll();
+    }
     fetch(`/api/state?workspace=${encodeURIComponent(workspaceId)}`)
       .then((r) => r.json())
       .then((data) => {
@@ -625,10 +634,10 @@ export default function App() {
             <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fbbf24] text-[#140e02] font-black uppercase tracking-wider text-[10px]">
-                  <Sparkles className="w-3 h-3" /> Demo Sandbox
+                  <Sparkles className="w-3 h-3" /> Demo Mode
                 </span>
                 <span className="text-slate-300 hidden md:inline">
-                  Isolated preview — changes stay in your browser. Switch view:
+                  Switch view:
                 </span>
                 <div className="inline-flex items-center gap-1 bg-black/30 p-0.5 rounded-lg border border-white/10">
                   <button
@@ -686,7 +695,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 font-bold cursor-pointer"
                 >
                   {copiedDemoLink ? <Check className="w-3.5 h-3.5 text-[#fbbf24]" /> : <Share2 className="w-3.5 h-3.5 text-[#fbbf24]" />}
-                  {copiedDemoLink ? 'Copied Demo Link!' : 'Copy LinkedIn Link'}
+                  {copiedDemoLink ? 'Copied Demo Link!' : 'Copy Demo Link'}
                 </button>
                 <button
                   type="button"

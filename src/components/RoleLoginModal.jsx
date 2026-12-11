@@ -292,9 +292,9 @@ export default function RoleLoginModal({
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#fbbf24]">
                 <Sparkles className="w-3.5 h-3.5" />
-                Portfolio / LinkedIn Preview
+                Demo Mode
               </span>
-              <span className="text-[11px] text-slate-400">No PIN • Isolated Sandbox</span>
+              <span className="text-[11px] text-slate-400">No PIN Required</span>
             </div>
             <button
               type="button"
@@ -302,7 +302,7 @@ export default function RoleLoginModal({
               className="w-full py-2.5 rounded-xl genz-btn-violet text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
-              Try Interactive Live Demo (No PIN Required)
+              Enter Demo Mode
             </button>
           </div>
         )}
