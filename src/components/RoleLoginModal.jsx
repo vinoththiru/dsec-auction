@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Users, Eye, Lock, Calendar, Gavel, Layers } from 'lucide-react';
+import { Shield, Users, Eye, Lock, Calendar, Gavel, Layers, Sparkles } from 'lucide-react';
 import TeamBadge from './TeamBadge';
 import { formatCr } from '../utils/formatPrice';
 
@@ -20,6 +20,7 @@ export default function RoleLoginModal({
   workspaceId = 'default',
   onWorkspaceChange,
   onLogin,
+  onStartDemo,
 }) {
   const [selectedSeasonId, setSelectedSeasonId] = useState(
     activeSeason?.id || seasons[0]?.id || ''
@@ -285,6 +286,26 @@ export default function RoleLoginModal({
             {loading ? 'Verifying...' : 'Enter Auction Room'}
           </button>
         </form>
+
+        {onStartDemo && (
+          <div className="mt-6 pt-5 border-t border-white/10">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#fbbf24]">
+                <Sparkles className="w-3.5 h-3.5" />
+                Portfolio / LinkedIn Preview
+              </span>
+              <span className="text-[11px] text-slate-400">No PIN • Isolated Sandbox</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onStartDemo('auctioneer', teams[0]?.id)}
+              className="w-full py-2.5 rounded-xl genz-btn-violet text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
+              Try Interactive Live Demo (No PIN Required)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

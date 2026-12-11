@@ -10,6 +10,7 @@ export default function TeamWatchlistModal({
   watchlist,
   token,
   workspaceId,
+  isDemo = false,
   onWatchlistUpdate,
   onClose,
 }) {
@@ -68,22 +69,36 @@ export default function TeamWatchlistModal({
     setBusyId(playerId);
     setError('');
     try {
-      const res = await fetch('/api/watchlist/save', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'x-workspace-id': workspaceId || 'default',
-        },
-        body: JSON.stringify({
-          playerId,
-          autoStartBid: nextAutoStart,
-          maxAutoBid: nextMax !== '' ? Number(nextMax) : null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save bookmark');
-      onWatchlistUpdate(data.items || []);
+      let nextItems = [];
+      if (isDemo) {
+        const filtered = watchlist.filter((w) => w.player_id !== playerId);
+        nextItems = [
+          ...filtered,
+          {
+            player_id: playerId,
+            auto_start_bid: nextAutoStart ? 1 : 0,
+            max_auto_bid: nextMax !== '' ? Number(nextMax) : null,
+          },
+        ];
+      } else {
+        const res = await fetch('/api/watchlist/save', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'x-workspace-id': workspaceId || 'default',
+          },
+          body: JSON.stringify({
+            playerId,
+            autoStartBid: nextAutoStart,
+            maxAutoBid: nextMax !== '' ? Number(nextMax) : null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save bookmark');
+        nextItems = data.items || [];
+      }
+      onWatchlistUpdate(nextItems);
       const pl = players.find((p) => p.id === playerId);
       setSavedId(playerId);
       setTimeout(() => setSavedId((cur) => (cur === playerId ? null : cur)), 2000);
@@ -103,18 +118,24 @@ export default function TeamWatchlistModal({
     setBusyId(playerId);
     setError('');
     try {
-      const res = await fetch('/api/watchlist/remove', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'x-workspace-id': workspaceId || 'default',
-        },
-        body: JSON.stringify({ playerId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to remove bookmark');
-      onWatchlistUpdate(data.items || []);
+      let nextItems = [];
+      if (isDemo) {
+        nextItems = watchlist.filter((w) => w.player_id !== playerId);
+      } else {
+        const res = await fetch('/api/watchlist/remove', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'x-workspace-id': workspaceId || 'default',
+          },
+          body: JSON.stringify({ playerId }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to remove bookmark');
+        nextItems = data.items || [];
+      }
+      onWatchlistUpdate(nextItems);
       const pl = players.find((p) => p.id === playerId);
       showToast(`Removed ${pl?.name || 'player'} from shortlist.`);
     } catch (err) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList, Gavel, Star } from 'lucide-react';
+import { LogOut, Trophy, RotateCcw, Wifi, WifiOff, Volume2, VolumeX, Settings, ClipboardList, Gavel, Star, Sparkles, Share2, Check } from 'lucide-react';
 import RoleLoginModal from './components/RoleLoginModal';
 import PreAuctionSetup from './components/PreAuctionSetup';
 import LiveAuctionArena from './components/LiveAuctionArena';
@@ -14,9 +14,14 @@ import TeamSquadModal from './components/TeamSquadModal';
 import TeamBadge from './components/TeamBadge';
 import { formatCr } from './utils/formatPrice';
 import { soundFx } from './utils/soundFx';
+import { createDemoSnapshot, runDemoAction } from './utils/demoEngine';
 
 export default function App() {
   const [snapshot, setSnapshot] = useState(null);
+  const [demoSnapshot, setDemoSnapshot] = useState(null);
+  const [copiedDemoLink, setCopiedDemoLink] = useState(false);
+  const demoBaseRef = useRef(null);
+  const demoAutoLaunchedRef = useRef(false);
   const [connected, setConnected] = useState(false);
   const [hammerEvent, setHammerEvent] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
@@ -70,6 +75,18 @@ export default function App() {
   };
 
   const handleLogout = useCallback(() => {
+    if (session?.isDemo) {
+      setSession(null);
+      setDemoSnapshot(null);
+      setHammerEvent(null);
+      setAuctioneerViewingSetup(false);
+      setShowSummary(false);
+      sessionStorage.removeItem('dsec_auction_session');
+      if (window.location.search.includes('demo=1')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      return;
+    }
     if (session?.role === 'team' && session?.teamId && session?.clientId) {
       fetch('/api/auth/logout', {
         method: 'POST',
@@ -83,11 +100,73 @@ export default function App() {
     sessionStorage.removeItem('dsec_auction_session');
   }, [session]);
 
+  const startDemoMode = useCallback(
+    (role = 'auctioneer', teamId = null) => {
+      if (!snapshot) return;
+      const base = demoBaseRef.current || snapshot;
+      demoBaseRef.current = base;
+      const freshDemo = createDemoSnapshot(base);
+      setDemoSnapshot(freshDemo);
+      const demoSession = {
+        role,
+        teamId: role === 'team' ? teamId || freshDemo.teams?.[0]?.id || null : null,
+        workspaceId: 'default',
+        isDemo: true,
+        clientId: 'demo-visitor',
+      };
+      setSession(demoSession);
+      setAuctioneerViewingSetup(false);
+      setHammerEvent(null);
+      setShowSummary(false);
+      sessionStorage.setItem('dsec_auction_session', JSON.stringify(demoSession));
+    },
+    [snapshot]
+  );
+
+  const switchDemoRole = useCallback(
+    (nextRole, nextTeamId = null) => {
+      setSession((prev) => {
+        if (!prev?.isDemo) return prev;
+        const resolvedTeamId =
+          nextRole === 'team'
+            ? nextTeamId || prev.teamId || demoSnapshot?.teams?.[0]?.id || null
+            : null;
+        const nextSess = { ...prev, role: nextRole, teamId: resolvedTeamId };
+        sessionStorage.setItem('dsec_auction_session', JSON.stringify(nextSess));
+        return nextSess;
+      });
+      setAuctioneerViewingSetup(false);
+    },
+    [demoSnapshot]
+  );
+
+  const resetDemoMode = useCallback(() => {
+    const base = demoBaseRef.current || snapshot;
+    if (!base) return;
+    setDemoSnapshot(createDemoSnapshot(base));
+    setHammerEvent(null);
+    setShowSummary(false);
+    setWatchlist([]);
+  }, [snapshot]);
+
+  const handleCopyDemoLink = useCallback(() => {
+    const demoUrl = `${window.location.origin}${window.location.pathname}?demo=1`;
+    navigator.clipboard?.writeText(demoUrl).catch(() => {});
+    setCopiedDemoLink(true);
+    setTimeout(() => setCopiedDemoLink(false), 2200);
+  }, []);
+
   useEffect(() => {
     soundFx.preloadAll();
     fetch(`/api/state?workspace=${encodeURIComponent(workspaceId)}`)
       .then((r) => r.json())
-      .then((data) => setSnapshot(data))
+      .then((data) => {
+        setSnapshot(data);
+        if (!demoBaseRef.current) demoBaseRef.current = data;
+        if (session?.isDemo && !demoSnapshot) {
+          setDemoSnapshot(createDemoSnapshot(data));
+        }
+      })
       .catch(() => {});
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -148,6 +227,44 @@ export default function App() {
   }, [workspaceId]);
 
   const performAction = useCallback(async (url, body = {}) => {
+    if (session?.isDemo) {
+      setIsSyncing(true);
+      try {
+        if (url === '/api/auction/reset') {
+          resetDemoMode();
+          return { ok: true };
+        }
+        const data = await runDemoAction(demoSnapshot, url, body);
+        if (data.snapshot) {
+          setDemoSnapshot(data.snapshot);
+        }
+        if (data.event === 'PLAYER_SOLD') {
+          if (data.payload?.fromUnsoldList) soundFx.playUnsoldSold();
+          else soundFx.playSold();
+          setHammerEvent({ type: 'SOLD', ...data.payload });
+        } else if (data.event === 'PLAYER_UNSOLD') {
+          soundFx.playUnsold();
+          setHammerEvent({ type: 'UNSOLD', ...data.payload });
+        } else if (data.event === 'PLAYER_DRAWN') {
+          setHammerEvent(null);
+          soundFx.playDraw();
+        } else if (data.event === 'SET_ADVANCED') {
+          setHammerEvent(null);
+          soundFx.playSetAdvance();
+        } else if (data.event === 'BID_CONFIRMED' || data.event === 'BID_PENDING') {
+          soundFx.playBid(data.payload?.teamShortCode);
+        } else if (data.event === 'AUCTION_STARTED') {
+          setAuctioneerViewingSetup(false);
+          soundFx.playStartAuction();
+        }
+        if (url === '/api/auction/start') {
+          setAuctioneerViewingSetup(false);
+        }
+        return data;
+      } finally {
+        setIsSyncing(false);
+      }
+    }
     setIsSyncing(true);
     try {
       const headers = { 'Content-Type': 'application/json', 'x-workspace-id': workspaceId };
@@ -181,7 +298,15 @@ export default function App() {
     } finally {
       setIsSyncing(false);
     }
-  }, [connected, session, workspaceId]);
+  }, [connected, session, workspaceId, demoSnapshot, resetDemoMode]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1' && snapshot && !session && !demoAutoLaunchedRef.current) {
+      demoAutoLaunchedRef.current = true;
+      startDemoMode('auctioneer');
+    }
+  }, [snapshot, session, startDemoMode]);
 
   useEffect(() => {
     if (session?.role === 'team' && session?.token) {
@@ -339,15 +464,17 @@ export default function App() {
           workspaceId={workspaceId}
           onWorkspaceChange={handleWorkspaceChange}
           onLogin={handleLogin}
+          onStartDemo={startDemoMode}
         />
         {exitConfirmModal}
       </>
     );
   }
 
-  const { state } = snapshot;
+  const activeSnapshot = session?.isDemo && demoSnapshot ? demoSnapshot : snapshot;
+  const { state } = activeSnapshot;
   const isAuctioneer = session.role === 'auctioneer';
-  const myTeam = session.role === 'team' ? snapshot.teams.find((t) => t.id === session.teamId) : null;
+  const myTeam = session.role === 'team' ? activeSnapshot.teams.find((t) => t.id === session.teamId) : null;
   const roleDisplayLabel = isAuctioneer
     ? 'Auctioneer'
     : myTeam
@@ -364,7 +491,7 @@ export default function App() {
       )}
       <SoldHammerOverlay
         eventInfo={hammerEvent}
-        teams={snapshot.teams}
+        teams={activeSnapshot.teams}
         onClose={() => setHammerEvent(null)}
       />
 
@@ -380,14 +507,14 @@ export default function App() {
                 DSEC <span className="text-[#fbbf24]">AUCTION</span>
               </span>
             </span>
-            {snapshot.activeWorkspace?.name && (
+            {activeSnapshot.activeWorkspace?.name && !session?.isDemo && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#f59e0b]/15 border border-[#f59e0b]/30 text-[#fbbf24]">
-                {snapshot.activeWorkspace.name}
+                {activeSnapshot.activeWorkspace.name}
               </span>
             )}
-            {snapshot.activeSeason?.name && (
+            {activeSnapshot.activeSeason?.name && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 border border-white/15 text-slate-200">
-                {snapshot.activeSeason.name}
+                {activeSnapshot.activeSeason.name}
               </span>
             )}
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-white/10 text-slate-300">
@@ -493,12 +620,91 @@ export default function App() {
             </button>
           </div>
         </div>
+        {session?.isDemo && (
+          <div className="border-t border-[#f59e0b]/25 bg-[#f59e0b]/10">
+            <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fbbf24] text-[#140e02] font-black uppercase tracking-wider text-[10px]">
+                  <Sparkles className="w-3 h-3" /> Demo Sandbox
+                </span>
+                <span className="text-slate-300 hidden md:inline">
+                  Isolated preview — changes stay in your browser. Switch view:
+                </span>
+                <div className="inline-flex items-center gap-1 bg-black/30 p-0.5 rounded-lg border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => switchDemoRole('auctioneer')}
+                    className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition ${
+                      session.role === 'auctioneer'
+                        ? 'bg-[#fbbf24] text-[#140e02]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Auctioneer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchDemoRole('team')}
+                    className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition ${
+                      session.role === 'team'
+                        ? 'bg-[#fbbf24] text-[#140e02]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Team Rep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchDemoRole('spectator')}
+                    className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition ${
+                      session.role === 'spectator'
+                        ? 'bg-[#fbbf24] text-[#140e02]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Spectator
+                  </button>
+                </div>
+                {session.role === 'team' && (
+                  <select
+                    value={session.teamId || ''}
+                    onChange={(e) => switchDemoRole('team', e.target.value)}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold border border-white/15 cursor-pointer"
+                  >
+                    {activeSnapshot.teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.short_code} — {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyDemoLink}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 font-bold cursor-pointer"
+                >
+                  {copiedDemoLink ? <Check className="w-3.5 h-3.5 text-[#fbbf24]" /> : <Share2 className="w-3.5 h-3.5 text-[#fbbf24]" />}
+                  {copiedDemoLink ? 'Copied Demo Link!' : 'Copy LinkedIn Link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetDemoMode}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 font-bold cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Demo
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <VoiceRoomBar
           wsRef={wsRef}
           myPeerId={myPeerId}
           voicePeers={voicePeers}
           session={session}
-          teams={snapshot.teams}
+          teams={activeSnapshot.teams}
           onSignalRef={voiceSignalRef}
         />
       </header>
@@ -507,7 +713,7 @@ export default function App() {
       <main className="flex-1 p-4 md:p-6">
         {showSummary || state.status === 'completed' ? (
           <AuctionSummary
-            snapshot={snapshot}
+            snapshot={activeSnapshot}
             isAuctioneer={isAuctioneer}
             onReset={() => {
               performAction('/api/auction/reset');
@@ -516,7 +722,7 @@ export default function App() {
           />
         ) : state.status === 'setup' || (isAuctioneer && auctioneerViewingSetup) ? (
           isAuctioneer ? (
-            <PreAuctionSetup snapshot={snapshot} onAction={performAction} />
+            <PreAuctionSetup snapshot={activeSnapshot} onAction={performAction} />
           ) : session.role === 'team' && myTeam ? (
             <div className="max-w-4xl mx-auto space-y-6 animate-card-enter">
               <div className="genz-card rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
@@ -567,7 +773,7 @@ export default function App() {
                     </div>
                     <div className="text-xs text-slate-400">
                       {
-                        snapshot.players.filter(
+                        activeSnapshot.players.filter(
                           (p) => p.sold_to_team_id === myTeam.id && (p.status === 'sold' || p.status === 'retained')
                         ).length
                       }{' '}
@@ -590,7 +796,7 @@ export default function App() {
           )
         ) : (
           <LiveAuctionArena
-            snapshot={snapshot}
+            snapshot={activeSnapshot}
             session={session}
             onAction={performAction}
             watchlist={watchlist}
@@ -608,7 +814,7 @@ export default function App() {
 
       {showAudioSettings && (
         <AudioSettingsModal
-          teams={snapshot.teams}
+          teams={activeSnapshot.teams}
           onClose={() => setShowAudioSettings(false)}
           onSettingsChange={(s) => setMuted(Boolean(s.muteAll))}
         />
@@ -616,19 +822,20 @@ export default function App() {
       {showPlayingXIHeader && myTeam && (
         <PlayingXIModal
           team={myTeam}
-          players={snapshot.players}
-          seasonId={snapshot.activeSeason?.id}
+          players={activeSnapshot.players}
+          seasonId={activeSnapshot.activeSeason?.id}
           onClose={() => setShowPlayingXIHeader(false)}
         />
       )}
       {showWatchlistModal && myTeam && (
         <TeamWatchlistModal
           team={myTeam}
-          players={snapshot.players}
-          sets={snapshot.sets}
+          players={activeSnapshot.players}
+          sets={activeSnapshot.sets}
           watchlist={watchlist}
           token={session.token}
           workspaceId={workspaceId}
+          isDemo={Boolean(session?.isDemo)}
           onWatchlistUpdate={setWatchlist}
           onClose={() => setShowWatchlistModal(false)}
         />
@@ -636,8 +843,8 @@ export default function App() {
       {showMySquadPreAuction && myTeam && (
         <TeamSquadModal
           team={myTeam}
-          players={snapshot.players}
-          retainedSetId={snapshot.sets.find((s) => s.name === 'Retained')?.id}
+          players={activeSnapshot.players}
+          retainedSetId={activeSnapshot.sets.find((s) => s.name === 'Retained')?.id}
           onClose={() => setShowMySquadPreAuction(false)}
         />
       )}
