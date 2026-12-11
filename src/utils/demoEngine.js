@@ -197,7 +197,17 @@ export async function runDemoAction(prevSnap, url, body = {}) {
       return {
         ok: true,
         event: 'PLAYER_SOLD',
-        payload: { player, team: winner, price, fromUnsoldList: wasUnsold },
+        payload: {
+          teamId: winner.id,
+          teamName: winner.name,
+          playerName: player.name,
+          finalPrice: price,
+          remainingPurse: winner.remaining_purse,
+          remainingSlots: winner.remaining_slots,
+          remainingForeignSlots: winner.remaining_foreign_slots,
+          totalSlots: winner.total_slots,
+          fromUnsoldList: wasUnsold,
+        },
         snapshot: snap,
       };
     }
@@ -220,7 +230,10 @@ export async function runDemoAction(prevSnap, url, body = {}) {
     return {
       ok: true,
       event: 'PLAYER_UNSOLD',
-      payload: { player },
+      payload: {
+        playerName: player.name,
+        movedToUnsoldSet: false,
+      },
       snapshot: snap,
     };
   }

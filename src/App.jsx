@@ -396,14 +396,26 @@ export default function App() {
   }, [connected, session]);
 
   const handleSendChat = useCallback((msg) => {
+    if (session?.isDemo) {
+      setChatMessages((prev) => [
+        ...prev.slice(-99),
+        {
+          id: `demo-${Date.now()}`,
+          ...msg,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      return;
+    }
     if (wsRef.current?.readyState === 1) {
       wsRef.current.send(JSON.stringify({ type: 'CHAT_SEND', ...msg }));
     }
-  }, []);
+  }, [session?.isDemo]);
 
+  const currentStageSnapshot = session?.isDemo && demoSnapshot ? demoSnapshot : snapshot;
   const currentStage = !session
     ? 'login'
-    : session.role === 'auctioneer' && (snapshot?.state?.status === 'setup' || auctioneerViewingSetup)
+    : session.role === 'auctioneer' && (currentStageSnapshot?.state?.status === 'setup' || auctioneerViewingSetup)
     ? 'setup'
     : 'auction';
 
