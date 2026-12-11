@@ -109,7 +109,7 @@ export default function RoleLoginModal({
               <Gavel className="w-6 h-6" />
             </span>
             <span>
-              DSEC <span className="text-[#fbbf24]">AUCTION</span>
+              MOCK <span className="text-[#fbbf24]">AUCTION</span>
             </span>
           </h1>
           <p className="text-slate-400 text-sm mt-2">Select your room, season &amp; role to enter</p>

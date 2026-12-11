@@ -26,7 +26,8 @@ export async function runDemoAction(prevSnap, url, body = {}) {
   }
 
   if (url === '/api/seasons/switch' && body.seasonId) {
-    const res = await fetch(`/api/state?workspace=default&seasonId=${encodeURIComponent(body.seasonId)}`);
+    const wsId = prevSnap.activeWorkspace?.id || 'default';
+    const res = await fetch(`/api/state?workspace=${encodeURIComponent(wsId)}&seasonId=${encodeURIComponent(body.seasonId)}`);
     if (!res.ok) throw new Error('Failed to load season for demo');
     const seasonSnap = await res.json();
     const next = createDemoSnapshot(seasonSnap);

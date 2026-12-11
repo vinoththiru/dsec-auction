@@ -101,16 +101,33 @@ export default function App() {
   }, [session]);
 
   const startDemoMode = useCallback(
-    (role = 'auctioneer', teamId = null) => {
+    async (role = 'auctioneer', teamId = null) => {
       if (!snapshot) return;
-      const base = demoBaseRef.current || snapshot;
+      const workspaces = snapshot.workspaces || [];
+      const room2Ws =
+        workspaces.find((w) => w.id === 'room2' || w.id === 'room_2' || /room\s*2/i.test(w.name || '')) ||
+        workspaces[1];
+      const demoWsId = room2Ws?.id || 'default';
+
+      let base = demoBaseRef.current;
+      if (!base || base.activeWorkspace?.id !== demoWsId) {
+        try {
+          const res = await fetch(`/api/state?workspace=${encodeURIComponent(demoWsId)}`);
+          if (res.ok) {
+            base = await res.json();
+          }
+        } catch {
+          // fallback to current snapshot
+        }
+      }
+      if (!base) base = snapshot;
       demoBaseRef.current = base;
       const freshDemo = createDemoSnapshot(base);
       setDemoSnapshot(freshDemo);
       const demoSession = {
         role,
         teamId: role === 'team' ? teamId || freshDemo.teams?.[0]?.id || null : null,
-        workspaceId: 'default',
+        workspaceId: demoWsId,
         isDemo: true,
         clientId: 'demo-visitor',
       };
@@ -398,7 +415,7 @@ export default function App() {
         });
       } else {
         setExitPrompt({
-          title: 'Exit DSEC Auction?',
+          title: 'Exit Mock Auction?',
           message: 'Do you want to exit the website?',
           confirmLabel: 'Exit Website',
           onConfirm: () => {
@@ -457,7 +474,7 @@ export default function App() {
           <div className="h-full w-1/2 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400 animate-top-progress" />
         </div>
         <div className="w-10 h-10 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
-        <div className="font-semibold tracking-wide text-slate-300">Loading DSEC Auction...</div>
+        <div className="font-semibold tracking-wide text-slate-300">Loading Mock Auction...</div>
       </div>
     );
   }
@@ -513,7 +530,7 @@ export default function App() {
                 <Gavel className="w-4 h-4" />
               </span>
               <span>
-                DSEC <span className="text-[#fbbf24]">AUCTION</span>
+                MOCK <span className="text-[#fbbf24]">AUCTION</span>
               </span>
             </span>
             {activeSnapshot.activeWorkspace?.name && !session?.isDemo && (

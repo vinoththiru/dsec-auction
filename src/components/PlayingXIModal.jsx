@@ -387,7 +387,7 @@ export default function PlayingXIModal({ team, players, seasonId, onClose }) {
     ctx.font = '700 16px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `DSEC AUCTION  •  BAT: ${roleCounts.Batsman}   WK: ${roleCounts.WK}   AR: ${roleCounts['All-rounder']}   BOWL: ${roleCounts.Bowler}`,
+      `MOCK AUCTION  •  BAT: ${roleCounts.Batsman}   WK: ${roleCounts.WK}   AR: ${roleCounts['All-rounder']}   BOWL: ${roleCounts.Bowler}`,
       width / 2,
       height - 34
     );

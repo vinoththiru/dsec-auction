@@ -335,7 +335,7 @@ export default function PreAuctionSetup({ snapshot, onAction }) {
 
     ctx.fillStyle = '#64748b';
     ctx.font = '700 16px system-ui, -apple-system, sans-serif';
-    ctx.fillText('DSEC AUCTION • OFFICIAL FRANCHISE TRADE RECEIPT', width / 2, 578);
+    ctx.fillText('MOCK AUCTION • OFFICIAL FRANCHISE TRADE RECEIPT', width / 2, 578);
 
     const link = document.createElement('a');
     link.download = `${receipt.fromTeam.short_code}_${receipt.toTeam.short_code}_Trade.jpg`;
